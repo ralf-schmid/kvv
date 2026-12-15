@@ -37,6 +37,6 @@ services:
     healthcheck:
       disable: true
     ports:
-      - "8080:8080"         # nur im Heimnetz nutzen, nicht ins Internet freigeben
+      - "${WEB_PORT_HOST:-8080}:8080"   # Host-Port per .env (WEB_PORT_HOST=8091); nur im Heimnetz, nicht ins Internet
     volumes:
       - ./data:/data
