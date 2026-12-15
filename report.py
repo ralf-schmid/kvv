@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Wochenbericht: wertet die Beobachtungen aus und schreibt HTML + CSV (optional Mail).
+
+Aufruf:
+  python report.py                       # letzte 7 Tage bis heute 00:00
+  python report.py --from 2026-12-16 --to 2027-01-03   # [from, to) lokale Tage
+  python report.py --mail                # zusaetzlich per SMTP versenden (ENV SMTP_*)
+"""
+import argparse
+import csv
+import datetime as dt
+import html
+import json
+import os
+import smtplib
+import statistics
+from collections import defaultdict
+from email.message import EmailMessage
+
+import common as c
+
+GAP_SEC = 150          # Abstand zwischen zwei erfolgreichen Abrufen, ab dem eine Messluecke gilt
+VANISH_SEC = 120       # Fahrt verschwindet >2 Min vor (Prognose-)Abfahrt aus der Liste
+OFFSETS = [30, 15, 10, 5, 2]  # Minuten vor Soll-Abfahrt fuer die Prognose-Entwicklung
+WINDOWS = [  # (Label, von_min, bis_min) in Minuten seit Mitternacht
+    ("05:00-08:30 Morgen", 5 * 60, 8 * 60 + 30),
+    ("11:30-14:30 Mittag", 11 * 60 + 30, 14 * 60 + 30),
+    ("14:30-18:30 Nachmittag", 14 * 60 + 30, 18 * 60 + 30),
+    ("18:30-24:00 Abend", 18 * 60 + 30, 24 * 60),
+]
+WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+
+def window_of(epoch):
+    d = dt.datetime.fromtimestamp(epoch, c.TZ)
+    m = d.hour * 60 + d.minute
+    for lab, a, b in WINDOWS:
+        if a <= m < b:
+            return lab
+    return "00:00-05:00 / 08:30-11:30 Rest"
+
+
+def load_ferien():
+    p = os.path.join(c.DATA_DIR, "ferien.txt")
+    out = []
+    if os.path.exists(p):
+        for ln in open(p, encoding="utf-8"):
+            ln = ln.split("#")[0].strip()
+            if ".." in ln:
+                a, b = ln.split("..")
+                out.append((dt.date.fromisoformat(a.strip()), dt.date.fromisoformat(b.strip())))
+    return out
+
+
+def is_school_day(d, ferien):
+    if d.weekday() >= 5:
+        return False
+    return not any(a <= d <= b for a, b in ferien)
+
+
+def percentile(vals, p):
+    if not vals:
+        return None
+    s = sorted(vals)
+    k = (len(s) - 1) * p
+    f, cc = int(k), min(int(k) + 1, len(s) - 1)
+    return s[f] + (s[cc] - s[f]) * (k - f)
+
+
+def find_gaps(polls, t0, t1):
+    """polls: Liste (ts, ok). Gibt Luecken [(von,bis)] zurueck, inkl. Rand und Fehl-Polls."""
+    ok_ts = [ts for ts, ok in polls if ok]
+    gaps = []
+    prev = t0
+    for ts in ok_ts:
+        if ts - prev > GAP_SEC:
+            gaps.append((prev, ts))
+        prev = ts
+    if t1 - prev > GAP_SEC:
+        gaps.append((prev, t1))
+    return gaps
+
+
+def overlaps(gaps, a, b):
+    return any(g0 < b and g1 > a for g0, g1 in gaps)
+
+
+def classify(trip, obs, gaps):
+    """Ergebnis-Dict je Fahrt."""
+    soll = trip["soll"]
+    r = dict(trip)
+    r.update(state="", final_delay=None, cancel_lead_min=None, first_cancel_ts=None, esc={}, note="")
+    healthy = not overlaps(gaps, soll - 15 * 60, soll + 60)
+    if not obs:
+        r["state"] = "nie gelistet" if healthy else "unklar (Messluecke)"
+        r["note"] = "nur im Soll-Fahrplan; nie in der Echtzeitliste"
+        return r
+    canc = [o for o in obs if o["cancelled"]]
+    if canc:
+        r["state"] = "Ausfall (gemeldet)"
+        r["first_cancel_ts"] = canc[0]["ts"]
+        r["cancel_lead_min"] = round((soll - canc[0]["ts"]) / 60, 1)
+    else:
+        last = obs[-1]
+        dep = last["real"] or soll
+        if last["ts"] >= dep - VANISH_SEC:
+            if not last["has_rt"]:
+                r["state"] = "ohne Echtzeit"
+                r["note"] = "Prognose = Soll, keine Echtzeitdaten"
+            else:
+                r["state"] = "gefahren"
+                r["final_delay"] = last["delay_min"] if last["delay_min"] is not None else 0
+        else:
+            r["state"] = "verschwunden" if healthy else "unklar (Messluecke)"
+            r["note"] = f"zuletzt gesehen {round((dep - last['ts']) / 60, 1)} Min vor Abfahrt"
+            r["last_seen_min_before"] = round((dep - last["ts"]) / 60, 1)
+    # Prognose-Entwicklung
+    for off in OFFSETS:
+        cand = [o for o in obs if o["ts"] <= soll - off * 60]
+        if cand:
+            o = cand[-1]
+            r["esc"][off] = "X" if o["cancelled"] else o["delay_min"]
+    r["n_obs"] = len(obs)
+    return r
+
+
+def agg_row(rows):
+    n = len(rows)
+    driven = [x for x in rows if x["state"] == "gefahren"]
+    canc = [x for x in rows if x["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
+    unclear = [x for x in rows if x["state"].startswith("unklar") or x["state"] == "ohne Echtzeit"]
+    base = n - len(unclear)
+    d = [x["final_delay"] for x in driven if x["final_delay"] is not None]
+    late3 = sum(1 for v in d if v >= 3)
+    late6 = sum(1 for v in d if v >= 6)
+    pct = lambda a, b: (100.0 * a / b) if b else None
+    return dict(
+        n=n, gewertet=base, gefahren=len(driven), ausfall=len(canc), unklar=len(unclear),
+        ausfall_pct=pct(len(canc), base), ab3=late3, ab3_pct=pct(late3, len(driven)),
+        ab6=late6, ab6_pct=pct(late6, len(driven)),
+        avg=(statistics.mean(d) if d else None), p90=percentile(d, 0.9), max=(max(d) if d else None),
+        problem_pct=pct(len(canc) + late3, base),
+    )
+
+
+def fmt(v, nd=1, suffix=""):
+    if v is None:
+        return "–"
+    return f"{v:.{nd}f}".replace(".", ",") + suffix
+
+
+def tbl(headers, rows, cls=""):
+    h = "".join(f"<th>{html.escape(str(x))}</th>" for x in headers)
+    b = "".join(
+        "<tr>" + "".join(f"<td>{html.escape(str(v))}</td>" for v in r) + "</tr>" for r in rows
+    )
+    return f'<table class="{cls}"><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table>'
+
+
+def agg_table(groups, label_name):
+    hdr = [label_name, "Fahrten", "gewertet", "Ausfall", "Ausfall %", "≥3 Min", "≥3 Min %",
+           "≥6 Min", "≥6 Min %", "Ø Verspät. (Min)", "P90", "Max", "unklar"]
+    rows = []
+    for k, rr in groups:
+        a = agg_row(rr)
+        rows.append([k, a["n"], a["gewertet"], a["ausfall"], fmt(a["ausfall_pct"], 1, " %"), a["ab3"],
+                     fmt(a["ab3_pct"], 1, " %"), a["ab6"], fmt(a["ab6_pct"], 1, " %"), fmt(a["avg"]),
+                     fmt(a["p90"], 0), fmt(a["max"], 0), a["unklar"]])
+    return tbl(hdr, rows)
+
+
+def ts_str(ts):
+    return dt.datetime.fromtimestamp(ts, c.TZ).strftime("%d.%m. %H:%M")
+
+
+def build(con, d0, d1, school_only=False):
+    t0 = int(dt.datetime(d0.year, d0.month, d0.day, tzinfo=c.TZ).timestamp())
+    t1 = int(dt.datetime(d1.year, d1.month, d1.day, tzinfo=c.TZ).timestamp())
+    mots = tuple(c.RAIL_MOT)
+    q = ",".join("?" * len(mots))
+    # Nur abgeschlossene Fahrten werten (5 Min Puffer), sonst wuerden kuenftige Fahrten als "nie gelistet" zaehlen
+    t1 = min(t1, int(dt.datetime.now(c.TZ).timestamp()) - 300)
+    soll = {r[0]: dict(trip_key=r[0], soll=r[1], line=r[2], direction=r[3], dirc=r[4], train_num=r[5], mot=r[6])
+            for r in con.execute(
+                f"SELECT trip_key,soll,line,direction,dirc,train_num,mot FROM soll WHERE soll>=? AND soll<? AND mot IN ({q})",
+                (t0, t1) + mots)}
+    obs = defaultdict(list)
+    cols = "trip_key,ts,soll,real,delay_min,status,cancelled,line,direction,dirc,train_num,platform,mot,has_rt"
+    for r in con.execute(f"SELECT {cols} FROM obs WHERE soll>=? AND soll<? ORDER BY ts", (t0, t1)):
+        o = dict(zip(cols.split(","), r))
+        obs[o["trip_key"]].append(o)
+        if o["trip_key"] not in soll:
+            soll[o["trip_key"]] = dict(trip_key=o["trip_key"], soll=o["soll"], line=o["line"],
+                                       direction=o["direction"], dirc=o["dirc"], train_num=o["train_num"],
+                                       mot=o["mot"], extra_not_in_soll=True)
+    polls = [(r[0], r[1]) for r in con.execute("SELECT ts,ok FROM polls WHERE ts>=? AND ts<? ORDER BY ts", (t0, t1))]
+    now = int(dt.datetime.now(c.TZ).timestamp())
+    gaps = find_gaps(polls, t0, min(t1, now))
+    res = [classify(t, obs.get(k, []), gaps) for k, t in sorted(soll.items(), key=lambda kv: kv[1]["soll"])]
+    ferien = load_ferien()
+    for r in res:
+        day = dt.datetime.fromtimestamp(r["soll"], c.TZ).date()
+        r["day"] = day
+        r["school"] = is_school_day(day, ferien)
+        r["window"] = window_of(r["soll"])
+        r["richtung"] = c.richtung_label(r["dirc"])
+        r["linie"] = (r["line"] or "").replace(" ", "")
+    if school_only:
+        res = [r for r in res if r["school"]]
+    notices = con.execute(
+        "SELECT subject,subtitle,first_seen,last_seen FROM notices WHERE last_seen>=? AND first_seen<? ORDER BY first_seen",
+        (t0, t1)).fetchall()
+    statuses = con.execute("SELECT status,n,example FROM status_seen ORDER BY n DESC").fetchall()
+    return dict(t0=t0, t1=t1, res=res, gaps=gaps, polls=polls, notices=notices, statuses=statuses, ferien=ferien)
+
+
+def write_outputs(data, d0, d1, outdir):
+    res, gaps = data["res"], data["gaps"]
+    os.makedirs(outdir, exist_ok=True)
+    tag = f"{d0.isoformat()}_{d1.isoformat()}"
+    # CSV
+    csv_path = os.path.join(outdir, f"fahrten_{tag}.csv")
+    with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis",
+                    "Verspaetung_Min", "Ausfall_Vorlauf_Min", "Prognose_T-30", "T-15", "T-10", "T-5", "T-2",
+                    "Schultag", "Hinweis"])
+        for r in res:
+            w.writerow([r["day"].isoformat(), WD[r["day"].weekday()], dt.datetime.fromtimestamp(r["soll"], c.TZ).strftime("%H:%M"),
+                        r["linie"], r["train_num"], r["richtung"], r["direction"], r["state"],
+                        "" if r["final_delay"] is None else r["final_delay"],
+                        "" if r["cancel_lead_min"] is None else str(r["cancel_lead_min"]).replace(".", ","),
+                        *[r["esc"].get(o, "") for o in OFFSETS], "ja" if r["school"] else "nein", r["note"]])
+    # Aggregationen
+    def groups_by(keyfn, rows=res, order=None):
+        g = defaultdict(list)
+        for r in rows:
+            g[keyfn(r)].append(r)
+        keys = order or sorted(g)
+        return [(k, g[k]) for k in keys if k in g]
+
+    overall = agg_row(res)
+    school_rows = [r for r in res if r["school"]]
+    parts = []
+    parts.append(f"<h1>Pünktlichkeit der Bahn in Jöhlingen</h1><p class='sub'>Zeitraum {d0.strftime('%d.%m.%Y')} bis {(d1 - dt.timedelta(days=1)).strftime('%d.%m.%Y')} · Haltestelle Jöhlingen (KVV-ID {c.STOP_ID}) · Quelle: KVV-Fahrplanauskunft (EFA), Abruf alle 30–60 Sekunden</p>")
+    gap_total = sum(b - a for a, b in gaps)
+    cov = 100 - 100.0 * gap_total / max(1, data["t1"] - data["t0"])
+    parts.append("<div class='kpis'>" + "".join(
+        f"<div class='kpi'><div class='v'>{v}</div><div class='l'>{l}</div></div>" for v, l in [
+            (overall["n"], "Soll-Fahrten (Schiene)"),
+            (fmt(overall["ausfall_pct"], 1, " %"), "Ausfallquote"),
+            (fmt(overall["ab3_pct"], 1, " %"), "gefahren mit ≥3 Min Verspätung"),
+            (fmt(overall["ab6_pct"], 1, " %"), "gefahren mit ≥6 Min Verspätung"),
+            (fmt(overall["problem_pct"], 1, " %"), "Ausfall oder ≥3 Min"),
+            (fmt(cov, 1, " %"), "Messabdeckung")]) + "</div>")
+    parts.append("<h2>1. Gesamt</h2>" + agg_table([("Alle Tage", res), ("Nur Schultage (Mo–Fr, ohne Ferien)", school_rows)], "Auswahl"))
+    parts.append("<h2>2. Nach Linie und Richtung</h2>" + agg_table(groups_by(lambda r: f"{r['linie']} · {r['richtung']}"), "Linie · Richtung"))
+    order = [w[0] for w in WINDOWS] + ["00:00-05:00 / 08:30-11:30 Rest"]
+    parts.append("<h2>3. Nach Tageszeit (nur Schultage)</h2>" + agg_table(
+        groups_by(lambda r: f"{r['window']} · {r['richtung']}", school_rows), "Zeitfenster · Richtung"))
+    parts.append("<h2>4. Nach Tag</h2>" + agg_table(
+        [(f"{WD[k.weekday()]} {k.strftime('%d.%m.')}", v) for k, v in groups_by(lambda r: r["day"])], "Tag"))
+
+    # Kurzfristige Verschlechterung
+    esc_rows = []
+    worse = 0
+    comparable = 0
+    for r in res:
+        if r["state"] == "gefahren" and isinstance(r["esc"].get(10), int):
+            comparable += 1
+            if r["final_delay"] - r["esc"][10] >= 2:
+                worse += 1
+                esc_rows.append(r)
+    late_canc = [r for r in res if r["state"] == "Ausfall (gemeldet)"]
+    leads = [r["cancel_lead_min"] for r in late_canc if r["cancel_lead_min"] is not None]
+    parts.append("<h2>5. Kurzfristige Änderungen (Fahrgast kann nicht reagieren)</h2>")
+    parts.append(f"<p>Bei <b>{worse}</b> von {comparable} vergleichbaren Fahrten stieg die Verspätung in den letzten 10 Minuten vor Abfahrt um mindestens 2 Minuten gegenüber der Prognose zehn Minuten vorher.</p>")
+    if leads:
+        parts.append(f"<p>Gemeldete Ausfälle: <b>{len(leads)}</b>. Vorlauf der Ausfallmeldung vor der Soll-Abfahrt: Median {fmt(statistics.median(leads),0)} Min, Minimum {fmt(min(leads),0)} Min; <b>{sum(1 for v in leads if v < 15)}</b> Ausfälle wurden weniger als 15 Minuten vorher gemeldet, <b>{sum(1 for v in leads if v < 5)}</b> weniger als 5 Minuten vorher.</p>")
+    esc_rows.sort(key=lambda r: -(r["final_delay"] - r["esc"][10]))
+    parts.append(tbl(["Datum", "Soll", "Linie", "Richtung", "Prognose T-30", "T-15", "T-10", "T-5", "T-2", "endgültig"],
+                     [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["richtung"],
+                       *[r["esc"].get(o, "–") for o in OFFSETS], f"{r['final_delay']} Min"] for r in esc_rows[:15]]))
+
+    # Ausfaelle
+    bad = [r for r in res if r["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
+    parts.append("<h2>6. Ausfälle im Detail</h2>")
+    parts.append(tbl(["Datum", "Soll", "Linie", "Richtung", "Ziel", "Erkennung", "Meldung vor Abfahrt", "Schultag"],
+                     [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["richtung"], r["direction"],
+                       r["state"], ("–" if r["cancel_lead_min"] is None else f"{fmt(r['cancel_lead_min'],0)} Min"),
+                       "ja" if r["school"] else "nein"] for r in bad]) if bad else "<p>Keine.</p>")
+    # Top Verspaetungen
+    top = sorted([r for r in res if r["state"] == "gefahren" and r["final_delay"]], key=lambda r: -r["final_delay"])[:20]
+    parts.append("<h2>7. Die 20 größten Verspätungen</h2>" + tbl(
+        ["Datum", "Soll", "Linie", "Richtung", "Verspätung", "Schultag"],
+        [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["richtung"], f"{r['final_delay']} Min",
+          "ja" if r["school"] else "nein"] for r in top]))
+    # Betriebliche Hinweise
+    if data["notices"]:
+        parts.append("<h2>8. Betriebliche Hinweise des Betreibers im Zeitraum</h2><p>Baustellen und angekündigte Einschränkungen sind kein Messfehler, aber für die Einordnung wichtig.</p>")
+        seen = set()
+        rows = []
+        for subj, sub, f, l in data["notices"]:
+            if (subj, sub) in seen:
+                continue
+            seen.add((subj, sub))
+            rows.append([subj or "", sub or "", ts_str(f), ts_str(l)])
+        parts.append(tbl(["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], rows))
+    # Messluecken
+    parts.append("<h2>9. Datenqualität</h2>")
+    if gaps:
+        parts.append(f"<p>{len(gaps)} Messlücken (>{GAP_SEC} s ohne erfolgreichen Abruf), zusammen {fmt(gap_total/60,0)} Min. Fahrten, deren Abfahrtsfenster in eine Lücke fällt, werden als <i>unklar</i> geführt und nicht als Ausfall gezählt.</p>")
+        parts.append(tbl(["von", "bis", "Dauer"], [[ts_str(a), ts_str(b), f"{fmt((b-a)/60,0)} Min"] for a, b in gaps[:50]]))
+    else:
+        parts.append("<p>Keine Messlücken im Zeitraum.</p>")
+    parts.append("<h2>Methodik und Grenzen</h2><ul>"
+                 "<li>Erfasst werden alle Schienenfahrten, die laut Fahrplan in Jöhlingen halten (S4, RB/RE 45). Busse sind nicht enthalten. Jöhlingen West liegt rund 500 m entfernt auf gerader Strecke und wird nicht separat erfasst.</li>"
+                 "<li>Die Verspätung ist die <b>letzte Echtzeit-Prognose</b> des KVV-Systems kurz vor der Abfahrt, nicht eine gemessene Ist-Abfahrt. Abweichungen von wenigen Minuten sind möglich.</li>"
+                 "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt als ausgefallen. <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt.</li>"
+                 "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
+                 "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
+    if data["statuses"]:
+        parts.append("<p class='small'>Beobachtete Status-Werte: " + ", ".join(f"{html.escape(str(s))} ({n})" for s, n, _ in data["statuses"]) + "</p>")
+    css = ("body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#1c2330}"
+           "h1{font-size:26px;margin-bottom:2px}h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid #d5d9e0;padding-bottom:4px}"
+           ".sub{color:#5a6475;margin-top:0}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}"
+           ".kpi{flex:1 1 150px;border:1px solid #d5d9e0;border-radius:8px;padding:10px 12px}.kpi .v{font-size:24px;font-weight:650}"
+           ".kpi .l{font-size:12px;color:#5a6475}table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}"
+           "th,td{border:1px solid #d5d9e0;padding:4px 7px;text-align:left}th{background:#f3f5f8}.small{font-size:12px;color:#5a6475}"
+           "@media print{body{margin:0;max-width:none}}")
+    doc = f"<!doctype html><html lang='de'><head><meta charset='utf-8'><title>Pünktlichkeit Jöhlingen {tag}</title><style>{css}</style></head><body>{''.join(parts)}</body></html>"
+    html_path = os.path.join(outdir, f"bericht_{tag}.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write(doc)
+    summary = dict(zeitraum=[d0.isoformat(), d1.isoformat()], gesamt=overall)
+    with open(os.path.join(outdir, f"summary_{tag}.json"), "w", encoding="utf-8") as f:
+        json.dump(summary, f, indent=1, ensure_ascii=False, default=str)
+    return html_path, csv_path, overall
+
+
+def send_mail(html_path, csv_path, subject):
+    host = os.environ["SMTP_HOST"]
+    msg = EmailMessage()
+    msg["From"] = os.environ["MAIL_FROM"]
+    msg["To"] = os.environ["MAIL_TO"]
+    msg["Subject"] = subject
+    msg.set_content("Anbei der wöchentliche Bericht zur Pünktlichkeit der Bahn in Jöhlingen (HTML-Bericht und Einzelfahrten als CSV).")
+    for p, mt in ((html_path, "html"), (csv_path, "csv")):
+        with open(p, "rb") as f:
+            msg.add_attachment(f.read(), maintype="text", subtype=mt, filename=os.path.basename(p))
+    with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "587"))) as s:
+        s.starttls()
+        if os.environ.get("SMTP_USER"):
+            s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
+        s.send_message(msg)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from", dest="d0")
+    ap.add_argument("--to", dest="d1")
+    ap.add_argument("--mail", action="store_true")
+    a = ap.parse_args()
+    today = dt.datetime.now(c.TZ).date()
+    d1 = dt.date.fromisoformat(a.d1) if a.d1 else today
+    d0 = dt.date.fromisoformat(a.d0) if a.d0 else d1 - dt.timedelta(days=7)
+    con = c.connect()
+    data = build(con, d0, d1)
+    h, cs, overall = write_outputs(data, d0, d1, os.path.join(c.DATA_DIR, "reports"))
+    print(f"Bericht: {h}\nCSV: {cs}\nGesamt: {overall}")
+    if a.mail:
+        send_mail(h, cs, f"Pünktlichkeit Bahn Jöhlingen {d0:%d.%m.}–{(d1 - dt.timedelta(days=1)):%d.%m.%Y}")
+
+
+if __name__ == "__main__":
+    main()

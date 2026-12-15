@@ -1,0 +1,30 @@
+services:
+  collector:
+    build: .
+    container_name: bahn-collector
+    restart: unless-stopped
+    volumes:
+      - ./data:/data        # auf TrueNAS: Pfad auf ein eigenes Dataset zeigen lassen
+    environment:
+      POLL_SEC: "60"
+      FAST_POLL_SEC: "30"
+      LIMIT: "40"
+  reporter:
+    build: .
+    container_name: bahn-reporter
+    restart: unless-stopped
+    command: ["python", "run_reports.py"]
+    healthcheck:
+      disable: true
+    volumes:
+      - ./data:/data
+    environment:
+      REPORT_DOW: "0"       # 0 = Montag
+      REPORT_HOUR: "5"
+      REPORT_MAIL: "0"      # erst auf 1 setzen, wenn du die ersten Berichte geprueft hast
+      # SMTP_HOST: smtp.example.org
+      # SMTP_PORT: "587"
+      # SMTP_USER: ...
+      # SMTP_PASS: ...
+      # MAIL_FROM: ...
+      # MAIL_TO: "du@example.org"

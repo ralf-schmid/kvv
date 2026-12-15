@@ -1,0 +1,55 @@
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ.setdefault("DATA_DIR", "/tmp/kvv-test-parse")
+import common as c  # noqa: E402
+
+FIX = os.path.join(os.path.dirname(__file__), "fixture_live_2026-12-15.json")
+
+
+class ParseLive(unittest.TestCase):
+    def setUp(self):
+        self.j = json.load(open(FIX, encoding="utf-8"))
+        self.obs, self.notices, self.statuses = c.parse_departures(self.j, 1)
+
+    def test_nur_schiene(self):
+        self.assertEqual([o["line"] for o in self.obs], ["RB45", "S4", "S4"])  # Bus 159 raus
+
+    def test_verspaetung_aus_zeitstempeln(self):
+        rb = self.obs[0]
+        self.assertEqual(rb["delay_min"], 2)
+        self.assertEqual(rb["dirc"], "H")
+        self.assertEqual(c.richtung_label(rb["dirc"]), "Richtung Karlsruhe")
+        self.assertEqual(rb["has_rt"], 1)
+
+    def test_ohne_echtzeit(self):
+        s4_night = self.obs[2]
+        self.assertEqual(s4_night["has_rt"], 0)
+        self.assertIsNone(s4_night["real"])
+
+    def test_trip_key_nutzt_zugnummer(self):
+        self.assertTrue(self.obs[1]["trip_key"].startswith("85465|"))
+
+    def test_hinweis_wird_erkannt(self):
+        self.assertEqual(self.notices[0][0], "100004590_KVV_ICSKVV")
+
+    def test_ausfall_erkennung(self):
+        for st, delay in (("TRIP_CANCELLED", "0"), ("MONITORED", "-9999"), ("DEPARTURE_CANCELLED", None)):
+            it = json.loads(json.dumps(self.j["departureList"][1]))
+            it["realtimeTripStatus"] = st
+            if delay is not None:
+                it["servingLine"]["delay"] = delay
+            o = c.parse_departures({"departureList": [it]}, 1)[0][0]
+            self.assertEqual(o["cancelled"], 1, (st, delay))
+        self.assertEqual(self.obs[1]["cancelled"], 0)
+
+    def test_einzelnes_dict_statt_liste(self):
+        o = c.parse_departures({"departureList": self.j["departureList"][1]}, 1)[0]
+        self.assertEqual(len(o), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
