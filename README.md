@@ -15,7 +15,8 @@ collector.py ──► data/raw/YYYY-MM-DD.jsonl.gz   (Rohantwort jedes Abrufs =
       │  nachts 03:00: Soll-Fahrplan des Folgetags (useRealtime=0)
       ▼
 report.py ──► data/reports/bericht_*.html + fahrten_*.csv + summary_*.json
-run_reports.py: Montag 05:00 für die Vorwoche (Mo–So)
+run_reports.py: Montag 05:00 für die Vorwoche (Mo–So), mit Nachrechnung aus Rohdaten (replay.py)
+web.py ──► http://<nas>:8080/  Fahrten, Verspätungen, Ausfälle interaktiv (gold.py: je Tag klassifiziert)
 ```
 
 **Ergebnis pro Fahrt** (`classify` in `report.py`):
@@ -43,7 +44,22 @@ docker compose up -d
 docker compose ps                                   # collector muss "healthy" werden
 ```
 
-`./data` am besten auf ein eigenes ZFS-Dataset legen (Snapshots, Quota). Platzbedarf grob 3–10 MB/Tag für die Rohdaten (komprimiert), die Rohdaten werden nach 120 Tagen gelöscht (`RAW_KEEP_DAYS`).
+`./data` am besten auf ein eigenes ZFS-Dataset legen (Snapshots, Quota). Platzbedarf grob 3–10 MB/Tag für die Rohdaten (komprimiert), also 1–4 GB pro Jahr. Sie werden nach 730 Tagen gelöscht (`RAW_KEEP_DAYS`, `0` = nie).
+
+## Weboberfläche
+
+`docker compose up -d` startet zusätzlich `bahn-web` auf Port 8080 (nur im Heimnetz, ohne Login, nur lesend). Sie zeigt:
+
+- Kennzahlen mit 95-%-Konfidenzintervall (Wilson), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
+- Probleme je Tag (gestapelt: 3–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
+- Datenqualität je Tag (Messabdeckung, Soll-Fahrplan vorhanden, vorläufig/endgültig), Hinweise des Betreibers
+- Liste aller Fahrten mit Prognoseverlauf T‑30…T‑2, sortier- und filterbar, CSV-Download der Auswahl
+
+Für Weitergabe (Gemeinde, Ministerium) ohne Server: `docker compose run --rm web python web.py --export /data/reports/dashboard.html --from 2026-12-16 --to 2027-01-13` erzeugt eine einzelne HTML-Datei mit eingebetteten Daten.
+
+## Nachrechnung (Replay)
+
+`python replay.py --from … --to …` baut die Datenbank aus den Rohdaten über denselben Code-Pfad neu auf und vergleicht jede Fahrt und jede Messlücke. Der Wochenbericht macht das automatisch (`--verify`) und nennt das Ergebnis unter „Datenqualität“; bei Abweichung wird keine Mail verschickt. Soll-Fahrpläne werden seit dieser Version ebenfalls als Rohdaten archiviert; für ältere Tage übernimmt das Replay sie aus der DB und sagt das.
 
 Bericht von Hand erzeugen:
 
@@ -77,6 +93,9 @@ python3 -m unittest discover -s tests -v
 - `tests/simulate.py` / `test_simulation.py`: End-to-End mit synthetischen Szenarien (pünktlich, Verspätung wächst, Ausfall spät gemeldet, zurückgenommene Ausfallmeldung, verschwunden, nie gelistet, Messlücke, Messlücke bei verspäteter Fahrt, Zugnummer fehlt im Soll, Tag ohne Soll).
 - `tests/test_classify.py`: Invariantentest – eine gefahrene Fahrt wird bei keiner Lage und Länge einer Messlücke (Sweep über Verspätung 0–45 Min) als Ausfall gezählt; dazu Einheitentests der Hilfsfunktionen.
 - `tests/test_run_reports.py`: Wochenplanung und Nachholen eines verpassten Berichts.
+- `tests/test_pipeline.py`: Lücke über Mitternacht/Wochengrenze, Tagespartitionen == Gesamtzeitraum, Replay (identisch, manipulierte DB, fehlende Rohdaten), Wilson-Referenzwerte.
+- `tests/test_web.py`: API, Fehlerfälle, sicheres Einbetten im Export.
+- `tests/synth.py`: synthetische EFA-Antworten über den echten Ingest-Pfad (Rohdaten → DB).
 
 ## Bekannte Grenzen
 

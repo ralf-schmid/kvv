@@ -5,17 +5,20 @@ Pünktlichkeitsmonitor für die Bahn in Jöhlingen (KVV-ID 7001531). Ziel: nachp
 ## Befehle
 - Tests: `python3 -m unittest discover -s tests -v`
 - Livetest gegen KVV (nur wo das Netz es erlaubt, z. B. auf der NAS): `python probe.py`
-- Bericht: `python report.py --from YYYY-MM-DD --to YYYY-MM-DD` (Intervall `[from, to)`, lokale Tage)
+- Bericht: `python report.py --from YYYY-MM-DD --to YYYY-MM-DD [--verify]` (Intervall `[from, to)`, lokale Tage)
+- Nachrechnung aus Rohdaten: `python replay.py --from … --to …`
+- Weboberfläche: `python web.py` (Port 8080) oder `python web.py --export datei.html --from … --to …`
 - Betrieb: `docker compose up -d`; Daten liegen in `./data` (nicht committen)
 
 ## Architektur
-`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot) · `report.py` (Klassifikation, Kennzahlen, HTML/CSV, Mail) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
+`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `web.py` + `web/dashboard.html` (Oberfläche) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
 
 ## Regeln für Änderungen
 - Nur Python-Standardbibliothek (plus `tzdata`). Keine neuen Abhängigkeiten ohne Grund.
 - Zeiten sind intern Epoch-Sekunden; Anzeige und Tagesgrenzen immer `Europe/Berlin`.
 - Rohdaten (`data/raw`) sind unveränderlich. Nie nachträglich korrigieren.
-- Die Klassifikation (`classify` in `report.py`) ist die Grundlage von Beschwerden: Messlücken dürfen nie als Ausfall zählen. Jede Änderung an Kategorien oder Schwellen braucht einen Test in `tests/simulate.py` und Anpassung der Methodik im Bericht.
+- Die Klassifikation (`classify` in `report.py`) ist die Grundlage von Beschwerden: Messlücken dürfen nie als Ausfall zählen. Jede Änderung an Kategorien oder Schwellen braucht einen Test in `tests/simulate.py` und Anpassung der Methodik im Bericht (und in `web/dashboard.html`). Jede Änderung an `classify`/`build` erhöht `CLASSIFY_VERSION`, sonst zeigt die Weboberfläche alte Ergebnisse.
+- Dashboard und Bericht müssen dieselben Zahlen liefern: Aggregation in `dashboard.html` (`agg`, `wilson`) spiegelt `agg_row`/`wilson` in `report.py`.
 - Bericht benennt Grenzen offen (Prognose ≠ Ist). Keine Formulierungen, die mehr behaupten als die Daten belegen.
 - Keine personenbezogenen Daten speichern.
 - Der EFA-Endpunkt ist inoffiziell: nicht schneller als alle 30 s abfragen, User-Agent beibehalten.

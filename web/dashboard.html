@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bahn Jöhlingen – Pünktlichkeit</title>
+<style>
+.viz-root{
+  color-scheme:light;
+  --page:#f9f9f9;--surface-1:#ffffff;--ink:#191919;--ink-2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;
+  --border:rgba(11,11,11,.10);--wash:rgba(37,125,224,.10);
+  --s1:#257de0;                       /* Einzelreihe */
+  --o1:#84b9f3;--o2:#257de0;--o3:#0e3d7e; /* ordinal: 3–5 Min, ≥6 Min, Ausfall */
+  --na:#c2c2c2;
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])) .viz-root{
+    color-scheme:dark;
+    --page:#0b0b0b;--surface-1:#191919;--ink:#efefef;--ink-2:#9c9c9c;--grid:#303030;--axis:#474747;
+    --border:rgba(255,255,255,.10);--wash:rgba(51,140,237,.12);
+    --s1:#338ced;--o1:#1757ac;--o2:#338ced;--o3:#9dc8f7;--na:#474747;
+  }
+}
+:root[data-theme="dark"] .viz-root{
+  color-scheme:dark;
+  --page:#0b0b0b;--surface-1:#191919;--ink:#efefef;--ink-2:#9c9c9c;--grid:#303030;--axis:#474747;
+  --border:rgba(255,255,255,.10);--wash:rgba(51,140,237,.12);
+  --s1:#338ced;--o1:#1757ac;--o2:#338ced;--o3:#9dc8f7;--na:#474747;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+.viz-root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--ink);min-height:100vh;padding:20px 16px 40px}
+.wrap{max-width:1200px;margin:0 auto}
+h1{font-size:22px;font-weight:650;margin:0 0 2px}
+h2{font-size:15px;font-weight:650;margin:0 0 2px}
+.sub,.note{color:var(--ink-2);font-size:13px;margin:0 0 10px}
+.filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end;margin:16px 0}
+.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--ink-2);gap:3px}
+select,input,button{font:inherit;font-size:13px;color:var(--ink);background:var(--surface-1);border:1px solid var(--border);border-radius:6px;padding:5px 8px}
+button{cursor:pointer}
+button:hover{background:var(--wash)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.kpi,.card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px}
+.kpi{padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--ink-2)}
+.kpi .v{font-size:26px;font-weight:600;margin:2px 0}
+.kpi .ci{font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.card{padding:14px 16px;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:1fr;gap:14px}
+.grid2 .card{margin-bottom:0}
+.grid2{margin-bottom:14px}
+@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}}
+.chart{width:100%;position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin:4px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tick{font-size:11px;fill:var(--ink-2);font-variant-numeric:tabular-nums}
+.lbl{font-size:11px;fill:var(--ink)}
+details{margin-top:6px;font-size:12px}
+summary{cursor:pointer;color:var(--ink-2)}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--grid);padding:5px 6px;text-align:left;white-space:nowrap}
+th{color:var(--ink-2);font-weight:600;position:sticky;top:0;background:var(--surface-1)}
+th.sort{cursor:pointer}
+td.num,th.num{text-align:right}
+.scroll{max-height:520px;overflow:auto}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0}
+.tip{position:fixed;pointer-events:none;z-index:10;background:var(--surface-1);color:var(--ink);border:1px solid var(--border);border-radius:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.12);padding:8px 10px;font-size:12px;line-height:1.45;display:none;max-width:280px}
+.tip b{font-weight:600}
+.tip .r{display:flex;justify-content:space-between;gap:14px}
+.tip .r span:last-child{font-variant-numeric:tabular-nums}
+.empty{color:var(--ink-2);font-size:13px;padding:20px 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px}
+.small{font-size:12px;color:var(--ink-2)}
+ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
+@media print{.filters,.toolbar,details{display:none}.viz-root{background:#fff}}
+</style>
+<!--DATA-->
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <h1>Pünktlichkeit der Bahn in Jöhlingen</h1>
+  <p class="sub" id="sub">Lade Daten …</p>
+
+  <div class="filters" role="group" aria-label="Filter">
+    <label>Zeitraum
+      <select id="fRange">
+        <option value="7">Letzte 7 Tage</option>
+        <option value="28" selected>Letzte 28 Tage</option>
+        <option value="90">Letzte 90 Tage</option>
+        <option value="365">Letzte 365 Tage</option>
+        <option value="custom">Eigener Zeitraum</option>
+      </select></label>
+    <label id="lFrom" hidden>von <input type="date" id="fFrom"></label>
+    <label id="lTo" hidden>bis (einschl.) <input type="date" id="fTo"></label>
+    <label>Richtung
+      <select id="fDir"><option value="">beide</option><option value="H">Richtung Karlsruhe</option><option value="R">Richtung Bretten/Heilbronn</option></select></label>
+    <label>Linie <select id="fLine"><option value="">alle</option></select></label>
+    <label>Tage
+      <select id="fDays"><option value="">alle Tage</option><option value="school">nur Schultage</option><option value="free">Wochenende/Ferien</option></select></label>
+    <label>Tageszeit <select id="fWin"><option value="">ganzer Tag</option></select></label>
+  </div>
+
+  <section class="kpis" id="kpis" aria-live="polite"></section>
+
+  <section class="card">
+    <h2>Probleme je Tag</h2>
+    <p class="note">Anteil an den gewerteten Fahrten (ohne „unklar“). Gestapelt: Verspätung 3–5 Min, ab 6 Min, Ausfall. * = Messabdeckung unter 95 %.</p>
+    <div class="legend" id="lgDaily"></div>
+    <div class="chart" id="chDaily"></div>
+    <details><summary>Als Tabelle</summary><div class="scroll" id="tbDaily"></div></details>
+  </section>
+
+  <section class="card">
+    <h2>Wochentrend: Ausfall oder ≥3 Min Verspätung</h2>
+    <p class="note">Linie = Anteil je Kalenderwoche, Band = 95-%-Konfidenzintervall (Wilson). Breites Band = wenige Fahrten, Aussage unsicher.</p>
+    <div class="chart" id="chWeek"></div>
+    <details><summary>Als Tabelle</summary><div class="scroll" id="tbWeek"></div></details>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Wann es hakt: Wochentag × Stunde</h2>
+      <p class="note">Anteil „Ausfall oder ≥3 Min“ je Abfahrtsstunde. Schraffiert = weniger als 5 gewertete Fahrten.</p>
+      <div class="chart" id="chHeat"></div>
+      <div class="legend" id="lgHeat"></div>
+    </section>
+    <section class="card">
+      <h2>Verteilung der Verspätungen</h2>
+      <p class="note">Gefahrene Fahrten nach letzter Prognose vor Abfahrt, in Minuten.</p>
+      <div class="chart" id="chHist"></div>
+      <details><summary>Als Tabelle</summary><div id="tbHist"></div></details>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Ausfälle: wie früh erfuhr man davon?</h2>
+      <p class="note">Gemeldete Ausfälle nach Vorlauf der Meldung vor der Soll-Abfahrt; dazu Ausfälle ohne Meldung.</p>
+      <div class="chart" id="chLead"></div>
+    </section>
+    <section class="card">
+      <h2>Datenqualität</h2>
+      <p class="note" id="dqNote"></p>
+      <div class="scroll" id="tbDq" style="max-height:300px"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Alle Fahrten</h2>
+    <div class="toolbar">
+      <select id="fState" aria-label="Ergebnis">
+        <option value="">alle Ergebnisse</option><option value="problem" selected>nur Probleme (Ausfall oder ≥3 Min)</option>
+        <option value="Ausfall (gemeldet)">Ausfall (gemeldet)</option><option value="verschwunden">verschwunden</option>
+        <option value="nie gelistet">nie gelistet</option><option value="gefahren">gefahren</option>
+        <option value="unklar">unklar / ohne Echtzeit</option>
+      </select>
+      <input id="fZug" placeholder="Zugnummer" size="10" aria-label="Zugnummer">
+      <button id="btnCsv" type="button">CSV der Auswahl</button>
+      <span class="small" id="tripCount"></span>
+    </div>
+    <div class="scroll" id="tbTrips"></div>
+  </section>
+
+  <section class="card" id="cardNotices" hidden>
+    <h2>Betriebliche Hinweise des Betreibers im Zeitraum</h2>
+    <div class="scroll" id="tbNotices" style="max-height:260px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Methodik und Grenzen</h2>
+    <ul class="meth">
+      <li>Verspätung = letzte Echtzeit-Prognose des KVV-Systems kurz vor Abfahrt, keine gemessene Ist-Abfahrt.</li>
+      <li><b>Ausfall</b> umfasst: vom System gemeldet (letzter Stand vor Abfahrt), <b>verschwunden</b> (mehr als 2 Min vor der Prognose ohne Meldung aus der Liste, Abruf lief lückenlos) und <b>nie gelistet</b> (nur im Soll-Fahrplan). Die beiden letzten sind sehr wahrscheinlich, aber nicht bestätigt; „davon gemeldet“ zeigt die bestätigten.</li>
+      <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
+      <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer.</li>
+      <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
+    </ul>
+  </section>
+</div></div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+const EMBED = window.KVV_DATA || null;
+const OUT = new Set(["Ausfall (gemeldet)", "verschwunden", "nie gelistet"]);
+const isUnclear = s => s.startsWith("unklar") || s === "ohne Echtzeit";
+const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const DIR = {H: "Richtung Karlsruhe", R: "Richtung Bretten/Heilbronn"};
+const Z = 1.959964;
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const dark = () => css("color-scheme") === "dark";
+
+let DATA = null;
+
+/* ---------- Statistik (identisch zu report.py) ---------- */
+function wilson(k, n) {
+  if (!n) return null;
+  const p = k / n, d = 1 + Z * Z / n;
+  const m = (p + Z * Z / (2 * n)) / d;
+  const h = Z * Math.sqrt(p * (1 - p) / n + Z * Z / (4 * n * n)) / d;
+  return [100 * Math.max(0, m - h), 100 * Math.min(1, m + h)];
+}
+function agg(rows) {
+  const driven = rows.filter(r => r.state === "gefahren");
+  const canc = rows.filter(r => OUT.has(r.state));
+  const unclear = rows.filter(r => isUnclear(r.state)).length;
+  const reported = canc.filter(r => r.state === "Ausfall (gemeldet)").length;
+  const base = rows.length - unclear;
+  const d = driven.map(r => r.delay ?? 0);
+  const ab3 = d.filter(v => v >= 3).length, ab6 = d.filter(v => v >= 6).length;
+  const pct = (a, b) => b ? 100 * a / b : null;
+  return {n: rows.length, base, unclear, driven: driven.length, canc: canc.length, reported, ab3, ab6,
+    canc_pct: pct(canc.length, base), canc_ci: wilson(canc.length, base),
+    ab3_pct: pct(ab3, driven.length), ab3_ci: wilson(ab3, driven.length),
+    ab6_pct: pct(ab6, driven.length), ab6_ci: wilson(ab6, driven.length),
+    prob: canc.length + ab3, prob_pct: pct(canc.length + ab3, base), prob_ci: wilson(canc.length + ab3, base),
+    avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null};
+}
+const fmt = (v, nd = 1, suf = "") => v == null ? "–" : v.toFixed(nd).replace(".", ",") + suf;
+const fmtCi = ci => ci ? `${fmt(ci[0])}–${fmt(ci[1])} %` : "–";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const dayLabel = iso => { const [y, m, d] = iso.split("-"); return `${d}.${m}.`; };
+const wdOf = iso => (new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7;
+function addDays(iso, n) { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+const berlinToday = () => new Intl.DateTimeFormat("sv-SE", {timeZone: "Europe/Berlin"}).format(new Date());
+function bucket(r) {
+  if (OUT.has(r.state)) return "out";
+  if (r.state === "gefahren") return (r.delay ?? 0) >= 6 ? "d6" : (r.delay ?? 0) >= 3 ? "d3" : "ok";
+  return "na";
+}
+
+/* ---------- SVG-Helfer ---------- */
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function svgIn(host, w, h) {
+  host.innerHTML = "";
+  const s = el("svg", {viewBox: `0 0 ${w} ${h}`, role: "img"});
+  host.appendChild(s);
+  return s;
+}
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
+}
+/* Balken mit 4px runder Datenkante, eckig an der Basis */
+function barPath(x, y, w, h, round) {
+  if (h <= 0) return "";
+  const r = round ? Math.min(4, w / 2, h) : 0;
+  return `M${x},${y + h}V${y + r}` + (r ? `Q${x},${y} ${x + r},${y}` : "") + `H${x + w - r}` +
+    (r ? `Q${x + w},${y} ${x + w},${y + r}` : "") + `V${y + h}Z`;
+}
+function hBarPath(x, y, w, h) {
+  if (w <= 0) return "";
+  const r = Math.min(4, h / 2, w);
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+function yAxis(s, x0, x1, y0, y1, max, suffix, ticks = 4) {
+  for (let i = 0; i <= ticks; i++) {
+    const v = max * i / ticks, y = y0 - (y0 - y1) * i / ticks;
+    el("line", {x1: x0, x2: x1, y1: y, y2: y, stroke: i ? css("--grid") : css("--axis"), "stroke-width": 1}, s);
+    const t = el("text", {x: x0 - 6, y: y + 3.5, "text-anchor": "end", class: "tick"}, s);
+    t.textContent = (Number.isInteger(v) ? v : v.toFixed(1).replace(".", ",")) + suffix;
+  }
+}
+function refLine(s, x, y0, y1, label) {
+  el("line", {x1: x, x2: x, y1: y0, y2: y1, stroke: css("--ink-2"), "stroke-width": 1.5, "stroke-dasharray": "6 4"}, s);
+  const t = el("text", {x: x + 4, y: y1 + 10, class: "tick"}, s);
+  t.textContent = label;
+}
+
+/* ---------- Tooltip ---------- */
+const tip = $("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+function hit(node, html) {
+  node.addEventListener("pointermove", e => showTip(e, html()));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("pointerdown", e => showTip(e, html()));
+}
+const row = (a, b) => `<div class="r"><span>${a}</span><span>${b}</span></div>`;
+
+/* ---------- Tabellen ---------- */
+function table(host, head, rows, numCols = []) {
+  host.innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${numCols.includes(i) ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr>${r.map((v, i) => `<td class="${numCols.includes(i) ? "num" : ""}">${v}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+}
+
+/* ---------- Filter ---------- */
+function filtered() {
+  const dir = $("fDir").value, line = $("fLine").value, days = $("fDays").value, win = $("fWin").value;
+  return DATA.trips.filter(t => (!dir || t.dirc === dir) && (!line || t.line === line) &&
+    (!days || (days === "school") === t.school) && (!win || t.win === win));
+}
+function fillSelect(id, values, label = v => v) {
+  const s = $(id), cur = s.value, first = s.options[0];
+  s.innerHTML = ""; s.appendChild(first);
+  for (const v of values) { const o = document.createElement("option"); o.value = v; o.textContent = label(v); s.appendChild(o); }
+  if (values.includes(cur)) s.value = cur;
+}
+
+/* ---------- Kennzahlen ---------- */
+function renderKpis(rows) {
+  const a = agg(rows);
+  const days = DATA.days.filter(d => d.coverage != null);
+  const cov = days.length ? days.reduce((s, d) => s + d.coverage, 0) / days.length : null;
+  const tiles = [
+    ["Soll-Fahrten (Schiene)", a.n.toLocaleString("de-DE"), `${a.base.toLocaleString("de-DE")} gewertet, ${a.unclear} unklar`],
+    ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `95-%-KI ${fmtCi(a.canc_ci)} · ${a.canc} Ausfälle, davon ${a.reported} gemeldet`],
+    ["Gefahren mit ≥3 Min", fmt(a.ab3_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab3_ci)} · ${a.ab3} von ${a.driven}`],
+    ["Gefahren mit ≥6 Min", fmt(a.ab6_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab6_ci)} · ${a.ab6} von ${a.driven}`],
+    ["Ausfall oder ≥3 Min", fmt(a.prob_pct, 1, " %"), `95-%-KI ${fmtCi(a.prob_ci)} · ${a.prob} von ${a.base}`],
+    ["Messabdeckung (Ø Tage)", fmt(cov, 1, " %"), `Ø Verspätung gefahrener Fahrten ${fmt(a.avg)} Min`],
+  ];
+  $("kpis").innerHTML = tiles.map(([l, v, ci]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="ci">${ci}</div></div>`).join("");
+}
+
+/* ---------- Diagramm: Probleme je Tag ---------- */
+const SERIES = [["d3", "3–5 Min", "--o1"], ["d6", "ab 6 Min", "--o2"], ["out", "Ausfall", "--o3"]];
+function renderDaily(rows) {
+  $("lgDaily").innerHTML = SERIES.map(([, l, v]) => `<span><i style="background:var(${v})"></i>${l}</span>`).join("");
+  const byDay = new Map(DATA.days.map(d => [d.day, []]));
+  for (const r of rows) (byDay.get(r.day) || byDay.set(r.day, []).get(r.day)).push(r);
+  const cov = new Map(DATA.days.map(d => [d.day, d.coverage]));
+  const days = [...byDay.keys()].sort();
+  const stats = days.map(day => {
+    const rs = byDay.get(day), a = agg(rs), c = {d3: 0, d6: 0, out: 0};
+    for (const r of rs) { const b = bucket(r); if (b in c) c[b]++; }
+    return {day, a, c, cov: cov.get(day)};
+  });
+  const host = $("chDaily");
+  if (!days.length) { host.innerHTML = '<p class="empty">Keine Daten im Zeitraum.</p>'; $("tbDaily").innerHTML = ""; return; }
+  const W = Math.max(320, host.clientWidth || 800), H = 240, L = 44, R = 8, T = 10, B = 34;
+  const s = svgIn(host, W, H);
+  const share = st => st.a.base ? 100 * (st.c.d3 + st.c.d6 + st.c.out) / st.a.base : 0;
+  const max = niceMax(Math.max(5, ...stats.map(share)));
+  const y = v => H - B - (H - B - T) * v / max;
+  yAxis(s, L, W - R, H - B, T, max, " %");
+  const band = (W - L - R) / days.length, bw = Math.max(2, Math.min(24, band * 0.7));
+  const every = Math.ceil(days.length / Math.max(1, Math.floor((W - L) / 58)));
+  stats.forEach((st, i) => {
+    const x = L + band * i + (band - bw) / 2;
+    let acc = 0;
+    const segs = SERIES.filter(([k]) => st.c[k] > 0);
+    segs.forEach(([k, , v], j) => {
+      const val = st.a.base ? 100 * st.c[k] / st.a.base : 0;
+      const y0 = y(acc), y1 = y(acc + val);
+      const top = j === segs.length - 1;
+      const h = Math.max(0, y0 - y1 - (top ? 0 : 2));  // 2px Flaechenabstand zum naechsten Segment
+      el("path", {d: barPath(x, y1 + (top ? 0 : 2), bw, h, top), fill: css(v)}, s);
+      acc += val;
+    });
+    if (i % every === 0) {
+      const t = el("text", {x: x + bw / 2, y: H - B + 14, "text-anchor": "middle", class: "tick"}, s);
+      t.textContent = WD[wdOf(st.day)] + " " + dayLabel(st.day) + (st.cov != null && st.cov < 95 ? "*" : "");
+    }
+    const hr = el("rect", {x: L + band * i, y: T, width: band, height: H - B - T, fill: "transparent"}, s);
+    hit(hr, () => `<b>${WD[wdOf(st.day)]} ${dayLabel(st.day)}</b>` +
+      row("Fahrten / gewertet", `${st.a.n} / ${st.a.base}`) + row("3–5 Min", st.c.d3) + row("ab 6 Min", st.c.d6) +
+      row("Ausfall (davon gemeldet)", `${st.c.out} (${st.a.reported})`) + row("unklar", st.a.unclear) +
+      row("Problemquote", fmt(share(st), 1, " %")) + row("95-%-KI", fmtCi(wilson(st.c.d3 + st.c.d6 + st.c.out, st.a.base))) +
+      row("Messabdeckung", fmt(st.cov, 1, " %")));
+  });
+  table($("tbDaily"), ["Tag", "Fahrten", "gewertet", "3–5 Min", "ab 6 Min", "Ausfall", "davon gemeldet", "unklar", "Problemquote", "95-%-KI", "Abdeckung"],
+    stats.map(st => [`${WD[wdOf(st.day)]} ${dayLabel(st.day)}`, st.a.n, st.a.base, st.c.d3, st.c.d6, st.c.out, st.a.reported, st.a.unclear,
+      fmt(share(st), 1, " %"), fmtCi(wilson(st.c.d3 + st.c.d6 + st.c.out, st.a.base)), fmt(st.cov, 1, " %")]), [1, 2, 3, 4, 5, 6, 7, 8, 10]);
+}
+
+/* ---------- Diagramm: Wochentrend mit KI-Band ---------- */
+function monday(iso) { return addDays(iso, -wdOf(iso)); }
+function renderWeek(rows) {
+  const g = new Map();
+  for (const r of rows) { const k = monday(r.day); (g.get(k) || g.set(k, []).get(k)).push(r); }
+  const weeks = [...g.keys()].sort().map(k => { const a = agg(g.get(k)); return {k, a, ci: a.prob_ci}; }).filter(w => w.a.base > 0);
+  const host = $("chWeek");
+  if (!weeks.length) { host.innerHTML = '<p class="empty">Keine gewerteten Fahrten.</p>'; $("tbWeek").innerHTML = ""; return; }
+  const W = Math.max(320, host.clientWidth || 800), H = 220, L = 44, R = 16, T = 10, B = 30;
+  const s = svgIn(host, W, H);
+  const max = niceMax(Math.max(5, ...weeks.map(w => w.ci[1])));
+  const y = v => H - B - (H - B - T) * v / max;
+  const x = i => weeks.length === 1 ? (L + W - R) / 2 : L + 12 + (W - R - L - 24) * i / (weeks.length - 1);
+  yAxis(s, L, W - R, H - B, T, max, " %");
+  const col = css("--s1");
+  if (weeks.length > 1) {
+    const up = weeks.map((w, i) => `${x(i)},${y(w.ci[1])}`), dn = weeks.map((w, i) => `${x(i)},${y(w.ci[0])}`).reverse();
+    el("polygon", {points: up.concat(dn).join(" "), fill: col, "fill-opacity": 0.12}, s);
+    el("polyline", {points: weeks.map((w, i) => `${x(i)},${y(w.a.prob_pct)}`).join(" "), fill: "none", stroke: col,
+      "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, s);
+  }
+  const every = Math.ceil(weeks.length / Math.max(1, Math.floor((W - L) / 70)));
+  weeks.forEach((w, i) => {
+    if (weeks.length === 1) el("line", {x1: x(i), x2: x(i), y1: y(w.ci[0]), y2: y(w.ci[1]), stroke: col, "stroke-width": 2}, s);
+    el("circle", {cx: x(i), cy: y(w.a.prob_pct), r: 4, fill: col, stroke: css("--surface-1"), "stroke-width": 2}, s);
+    if (i % every === 0) {
+      const t = el("text", {x: x(i), y: H - B + 14, "text-anchor": "middle", class: "tick"}, s);
+      t.textContent = "Wo. " + dayLabel(w.k);
+    }
+    const hr = el("rect", {x: x(i) - 14, y: T, width: 28, height: H - B - T, fill: "transparent"}, s);
+    hit(hr, () => `<b>Woche ab ${dayLabel(w.k)}</b>` + row("Ausfall oder ≥3 Min", `${w.a.prob} von ${w.a.base}`) +
+      row("Anteil", fmt(w.a.prob_pct, 1, " %")) + row("95-%-KI", fmtCi(w.ci)));
+  });
+  const last = weeks[weeks.length - 1];
+  const t = el("text", {x: Math.min(x(weeks.length - 1) + 8, W - 2), y: y(last.a.prob_pct) - 8, "text-anchor": "end", class: "lbl"}, s);
+  t.textContent = fmt(last.a.prob_pct, 1, " %");
+  table($("tbWeek"), ["Woche ab", "gewertet", "Ausfall oder ≥3 Min", "Anteil", "95-%-KI"],
+    weeks.map(w => [dayLabel(w.k), w.a.base, w.a.prob, fmt(w.a.prob_pct, 1, " %"), fmtCi(w.ci)]), [1, 2, 3]);
+}
+
+/* ---------- Heatmap Wochentag x Stunde ---------- */
+const RAMP_L = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+const RAMP_D = ["#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#519ced", "#84b9f3", "#b6d5f8"];
+function rampColor(f) {
+  const r = dark() ? RAMP_D : RAMP_L;
+  return r[Math.min(r.length - 1, Math.max(0, Math.round(f * (r.length - 1))))];
+}
+function renderHeat(rows) {
+  const host = $("chHeat");
+  const cells = new Map();
+  for (const r of rows) { const k = r.wd + "|" + r.h; (cells.get(k) || cells.set(k, []).get(k)).push(r); }
+  const hours = [...new Set(rows.map(r => r.h))].sort((a, b) => a - b);
+  if (!hours.length) { host.innerHTML = '<p class="empty">Keine Daten.</p>'; $("lgHeat").innerHTML = ""; return; }
+  const h0 = hours[0], h1 = hours[hours.length - 1], nH = h1 - h0 + 1;
+  const W = Math.max(300, host.clientWidth || 520), L = 28, T = 4, B = 22, cw = (W - L - 4) / nH, ch = Math.min(26, cw * 1.6), H = T + 7 * ch + B;
+  const s = svgIn(host, W, H);
+  const defs = el("defs", {}, s);
+  const pat = el("pattern", {id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"}, defs);
+  el("line", {x1: 0, y1: 0, x2: 0, y2: 6, stroke: css("--na"), "stroke-width": 2}, pat);
+  const rates = [...cells.values()].map(agg).filter(a => a.base >= 5).map(a => a.prob_pct);
+  const max = niceMax(Math.max(10, ...rates));
+  for (let wd = 0; wd < 7; wd++) {
+    const t = el("text", {x: L - 6, y: T + wd * ch + ch / 2 + 3.5, "text-anchor": "end", class: "tick"}, s);
+    t.textContent = WD[wd];
+    for (let h = h0; h <= h1; h++) {
+      const rs = cells.get(wd + "|" + h) || [];
+      const a = agg(rs), x = L + (h - h0) * cw, yy = T + wd * ch;
+      const fill = !rs.length ? "transparent" : a.base < 5 ? "url(#hatch)" : rampColor(a.prob_pct / max);
+      const c = el("rect", {x: x + 1, y: yy + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 2, fill,
+        stroke: rs.length ? "none" : css("--grid"), "stroke-width": 1}, s);
+      if (rs.length) hit(c, () => `<b>${WD[wd]}, ${h}:00–${h}:59</b>` + row("gewertet", a.base) +
+        row("Ausfall oder ≥3 Min", a.prob) + row("Anteil", a.base >= 5 ? fmt(a.prob_pct, 1, " %") : "zu wenig Fahrten") +
+        row("95-%-KI", fmtCi(a.prob_ci)) + row("davon Ausfall", a.canc));
+    }
+  }
+  for (let h = h0; h <= h1; h++) if ((h - h0) % Math.ceil(28 / cw) === 0) {
+    const t = el("text", {x: L + (h - h0) * cw + cw / 2, y: H - 6, "text-anchor": "middle", class: "tick"}, s);
+    t.textContent = h;
+  }
+  const steps = (dark() ? RAMP_D : RAMP_L);
+  $("lgHeat").innerHTML = `<span>0 %</span>` + steps.map(c => `<i style="background:${c};margin:0;width:18px;border-radius:0"></i>`).join("") +
+    `<span>${fmt(max, 0, " %")}</span><span><i style="background:repeating-linear-gradient(45deg,var(--na) 0 2px,transparent 2px 5px)"></i>unter 5 Fahrten</span>`;
+}
+
+/* ---------- Histogramm ---------- */
+function renderHist(rows) {
+  const host = $("chHist");
+  const d = rows.filter(r => r.state === "gefahren").map(r => r.delay ?? 0);
+  if (!d.length) { host.innerHTML = '<p class="empty">Keine gefahrenen Fahrten.</p>'; $("tbHist").innerHTML = ""; return; }
+  const bins = Array.from({length: 16}, (_, i) => ({lab: i === 0 ? "≤0" : i === 15 ? "≥15" : String(i), n: 0}));
+  for (const v of d) bins[Math.max(0, Math.min(15, v))].n++;
+  const W = Math.max(300, host.clientWidth || 520), H = 220, L = 40, R = 8, T = 18, B = 30;
+  const s = svgIn(host, W, H);
+  const max = niceMax(Math.max(...bins.map(b => b.n)));
+  const y = v => H - B - (H - B - T) * v / max;
+  yAxis(s, L, W - R, H - B, T, max, "");
+  const band = (W - L - R) / bins.length, bw = Math.min(24, band - 2);
+  bins.forEach((b, i) => {
+    const x = L + band * i + (band - bw) / 2;
+    el("path", {d: barPath(x, y(b.n), bw, H - B - y(b.n), true), fill: css("--s1")}, s);
+    const t = el("text", {x: x + bw / 2, y: H - B + 14, "text-anchor": "middle", class: "tick"}, s);
+    t.textContent = b.lab;
+    const hr = el("rect", {x: L + band * i, y: T, width: band, height: H - B - T, fill: "transparent"}, s);
+    hit(hr, () => `<b>${b.lab} Min</b>` + row("Fahrten", b.n) + row("Anteil", fmt(100 * b.n / d.length, 1, " %")));
+  });
+  refLine(s, L + band * 3 - 1, H - B, T - 8, "3 Min");
+  refLine(s, L + band * 6 - 1, H - B, T - 8, "6 Min");
+  table($("tbHist"), ["Verspätung (Min)", "Fahrten", "Anteil"], bins.map(b => [b.lab, b.n, fmt(100 * b.n / d.length, 1, " %")]), [1, 2]);
+}
+
+/* ---------- Ausfall-Vorlauf ---------- */
+function renderLead(rows) {
+  const host = $("chLead");
+  const rep = rows.filter(r => r.state === "Ausfall (gemeldet)");
+  const cats = [
+    ["gemeldet < 5 Min vorher", rep.filter(r => r.lead < 5).length],
+    ["gemeldet 5–15 Min vorher", rep.filter(r => r.lead >= 5 && r.lead < 15).length],
+    ["gemeldet 15–60 Min vorher", rep.filter(r => r.lead >= 15 && r.lead < 60).length],
+    ["gemeldet ≥ 60 Min vorher", rep.filter(r => r.lead >= 60).length],
+    ["verschwunden, ohne Meldung", rows.filter(r => r.state === "verschwunden").length],
+    ["nie gelistet", rows.filter(r => r.state === "nie gelistet").length],
+  ];
+  const W = Math.max(300, host.clientWidth || 520), L = 170, R = 40, rowH = 30, H = cats.length * rowH + 6;
+  const s = svgIn(host, W, H);
+  const max = Math.max(1, ...cats.map(c => c[1]));
+  cats.forEach(([lab, n], i) => {
+    const yy = i * rowH + 6, bh = 14, w = (W - L - R) * n / max;
+    const t = el("text", {x: L - 8, y: yy + bh / 2 + 4, "text-anchor": "end", class: "lbl"}, s); t.textContent = lab;
+    el("line", {x1: L, x2: L, y1: yy - 4, y2: yy + bh + 4, stroke: css("--axis")}, s);
+    if (n) el("path", {d: hBarPath(L, yy, w, bh), fill: css("--s1")}, s);
+    const v = el("text", {x: L + w + 6, y: yy + bh / 2 + 4, class: "lbl"}, s); v.textContent = n;
+  });
+}
+
+/* ---------- Datenqualität ---------- */
+function renderDq() {
+  const ds = DATA.days;
+  const low = ds.filter(d => d.coverage != null && d.coverage < 95).length, noSoll = ds.filter(d => !d.has_soll).length;
+  $("dqNote").textContent = `${ds.length} Tage. ${low} Tage mit Messabdeckung unter 95 %, ${noSoll} Tage ohne Soll-Fahrplan` +
+    (noSoll ? " (dort ist die Ausfallzahl eine Untergrenze)." : ".") + ` Stand ${DATA.meta.stand}, Klassifikation v${DATA.meta.version}.`;
+  table($("tbDq"), ["Tag", "Fahrten", "Messabdeckung", "Soll-Fahrplan", "Status"],
+    ds.map(d => [`${WD[wdOf(d.day)]} ${dayLabel(d.day)}`, d.n, fmt(d.coverage, 1, " %"), d.has_soll ? "ja" : "<b>fehlt</b>", d.final ? "endgültig" : "vorläufig"]), [1, 2]);
+}
+
+/* ---------- Fahrtenliste ---------- */
+let sortKey = "soll", sortDir = 1;
+const COLS = [
+  ["Datum", r => r.day], ["Soll", r => r.t], ["Linie", r => r.line], ["Richtung", r => DIR[r.dirc] || "?"],
+  ["Ziel", r => r.ziel], ["Zug", r => r.zug], ["Ergebnis", r => r.state], ["Verspätung", r => r.delay], ["Vorlauf", r => r.lead],
+];
+const DOT = {ok: "transparent", d3: "var(--o1)", d6: "var(--o2)", out: "var(--o3)", na: "var(--na)"};
+function tripRows(rows) {
+  const st = $("fState").value, zug = $("fZug").value.trim();
+  return rows.filter(r => (!zug || r.zug.includes(zug)) && (!st ||
+    (st === "problem" ? (OUT.has(r.state) || (r.state === "gefahren" && (r.delay ?? 0) >= 3)) :
+     st === "unklar" ? isUnclear(r.state) : r.state === st)));
+}
+function renderTrips(rows) {
+  let rs = tripRows(rows);
+  const col = COLS.find(c => c[0] === sortKey);
+  const key = col ? col[1] : r => r.day + r.t;
+  rs = rs.slice().sort((a, b) => { const x = key(a), y = key(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+  const shown = rs.slice(0, 500);
+  $("tripCount").textContent = `${rs.length} Fahrten` + (rs.length > 500 ? " (500 angezeigt, alle in der CSV)" : "");
+  const off = DATA.meta.offsets;
+  const head = COLS.map(c => c[0]).concat(off.map(o => "T-" + o), ["Hinweis"]);
+  $("tbTrips").innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${i < COLS.length ? "sort" : ""} ${[7, 8].includes(i) || i >= COLS.length && i < head.length - 1 ? "num" : ""}" data-k="${esc(h)}">${esc(h)}${h === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    shown.map(r => `<tr><td>${WD[r.wd]} ${dayLabel(r.day)}</td><td>${r.t}</td><td>${esc(r.line)}</td><td>${esc(DIR[r.dirc] || "?")}</td><td>${esc(r.ziel)}</td><td>${esc(r.zug)}</td>` +
+      `<td><span class="dot" style="background:${DOT[bucket(r)]}"></span>${esc(r.state)}</td><td class="num">${r.delay == null ? "–" : r.delay + " Min"}</td>` +
+      `<td class="num">${r.lead == null ? "–" : fmt(r.lead, 0, " Min")}</td>${r.esc.map(v => `<td class="num">${v == null ? "–" : v}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("") +
+    "</tbody></table>";
+  $("tbTrips").querySelectorAll("th.sort").forEach(th => th.onclick = () => {
+    const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : 1; sortKey = k; renderTrips(filtered());
+  });
+}
+function downloadCsv() {
+  const rs = tripRows(filtered()), off = DATA.meta.offsets;
+  const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis", "Verspaetung_Min", "Ausfall_Vorlauf_Min",
+    ...off.map(o => "Prognose_T-" + o), "Schultag", "Hinweis"].join(";")];
+  for (const r of rs) lines.push([r.day, WD[r.wd], r.t, r.line, r.zug, DIR[r.dirc] || "", r.ziel, r.state, r.delay ?? "",
+    r.lead == null ? "" : String(r.lead).replace(".", ","), ...r.esc.map(v => v ?? ""), r.school ? "ja" : "nein", r.note].map(q).join(";"));
+  const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `fahrten_auswahl_${DATA.meta.von}_${DATA.meta.bis}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- Hinweise ---------- */
+function renderNotices() {
+  const seen = new Set(), ns = DATA.notices.filter(n => { const k = n.subj + "|" + n.sub; return !seen.has(k) && seen.add(k); });
+  $("cardNotices").hidden = !ns.length;
+  table($("tbNotices"), ["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], ns.map(n => [esc(n.subj), esc(n.sub), n.first, n.last]));
+}
+
+/* ---------- Ablauf ---------- */
+function renderAll() {
+  hideTip();
+  const rows = filtered();
+  const m = DATA.meta, last = addDays(m.bis, -1);
+  $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
+    `${rows.length} Fahrten in der Auswahl · Stand ${m.stand}` + (EMBED ? " · Export" : "");
+  renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderTrips(rows); renderNotices();
+}
+function rangeDates() {
+  const v = $("fRange").value;
+  if (v === "custom") return [$("fFrom").value, $("fTo").value ? addDays($("fTo").value, 1) : ""];
+  const end = EMBED ? EMBED.meta.bis : addDays(berlinToday(), 1);
+  return [addDays(end, -Number(v)), end];
+}
+async function load() {
+  const [from, to] = rangeDates();
+  if (!from || !to || from >= to) return;
+  if (EMBED) {
+    DATA = {...EMBED, meta: {...EMBED.meta, von: from < EMBED.meta.von ? EMBED.meta.von : from, bis: to > EMBED.meta.bis ? EMBED.meta.bis : to},
+      days: EMBED.days.filter(d => d.day >= from && d.day < to), trips: EMBED.trips.filter(t => t.day >= from && t.day < to)};
+  } else {
+    $("sub").textContent = "Lade Daten …";
+    const r = await fetch(`api/data?from=${from}&to=${to}`);
+    if (!r.ok) { $("sub").textContent = "Fehler beim Laden: " + (await r.text()); return; }
+    DATA = await r.json();
+  }
+  fillSelect("fLine", [...new Set(DATA.trips.map(t => t.line))].filter(Boolean).sort());
+  fillSelect("fWin", [...new Set(DATA.trips.map(t => t.win))].sort());
+  renderAll();
+}
+$("fRange").onchange = () => {
+  const c = $("fRange").value === "custom";
+  $("lFrom").hidden = $("lTo").hidden = !c;
+  if (c && !$("fFrom").value) { const [f, t] = [DATA.meta.von, addDays(DATA.meta.bis, -1)]; $("fFrom").value = f; $("fTo").value = t; }
+  load();
+};
+$("fFrom").onchange = $("fTo").onchange = load;
+for (const id of ["fDir", "fLine", "fDays", "fWin"]) $(id).onchange = renderAll;
+$("fState").onchange = $("fZug").oninput = () => renderTrips(filtered());
+$("btnCsv").onclick = downloadCsv;
+let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(() => DATA && renderAll(), 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DATA && renderAll());
+if (EMBED) { const n = (new Date(EMBED.meta.bis) - new Date(EMBED.meta.von)) / 864e5; if (n <= 28) $("fRange").value = n <= 7 ? "7" : "28"; }
+load();
+</script>
+</body>
+</html>

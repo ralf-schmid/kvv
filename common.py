@@ -45,12 +45,22 @@ CREATE TABLE IF NOT EXISTS notices (
 
 CREATE TABLE IF NOT EXISTS status_seen (
   status TEXT PRIMARY KEY, n INTEGER, first_seen INTEGER, example TEXT);
+
+-- Gold-Layer: klassifizierte Fahrten, je Tag als Partition neu berechenbar (gold.py)
+CREATE TABLE IF NOT EXISTS trips (
+  day TEXT NOT NULL, trip_key TEXT NOT NULL, soll INTEGER NOT NULL, line TEXT, dirc TEXT,
+  direction TEXT, train_num TEXT, state TEXT NOT NULL, final_delay INTEGER,
+  cancel_lead_min REAL, esc TEXT, note TEXT, PRIMARY KEY (day, trip_key));
+CREATE TABLE IF NOT EXISTS trip_days (
+  day TEXT PRIMARY KEY, computed_at INTEGER, version INTEGER, final INTEGER,
+  n INTEGER, coverage REAL, has_soll INTEGER);
 """
 
 
-def connect():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    con = sqlite3.connect(DB_PATH, timeout=30)
+def connect(path=None):
+    path = path or DB_PATH
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    con = sqlite3.connect(path, timeout=30)
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     return con

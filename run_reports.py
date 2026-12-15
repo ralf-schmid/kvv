@@ -50,7 +50,7 @@ def has_polls(d0, d1):
 
 def run(now):
     d0, d1 = last_week(now)
-    cmd = [sys.executable, "report.py", "--from", d0.isoformat(), "--to", d1.isoformat()] + (["--mail"] if MAIL else [])
+    cmd = [sys.executable, "report.py", "--from", d0.isoformat(), "--to", d1.isoformat(), "--verify"] + (["--mail"] if MAIL else [])
     print("starte", cmd, flush=True)
     subprocess.run(cmd, check=False)
 
