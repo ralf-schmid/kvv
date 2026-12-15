@@ -7,6 +7,7 @@ Pünktlichkeitsmonitor für die Bahn in Jöhlingen (KVV-ID 7001531). Ziel: nachp
 - Livetest gegen KVV (nur wo das Netz es erlaubt, z. B. auf der NAS): `python probe.py`
 - Bericht: `python report.py --from YYYY-MM-DD --to YYYY-MM-DD [--verify]` (Intervall `[from, to)`, lokale Tage)
 - Nachrechnung aus Rohdaten: `python replay.py --from … --to …`
+- DB komplett aus Rohdaten neu bauen: `python replay.py --rebuild [--install]` (`--install` nur bei gestopptem Collector)
 - Weboberfläche: `python web.py` (Port 8080) oder `python web.py --export datei.html --from … --to …`
 - Betrieb: `docker compose up -d`; Daten liegen in `./data` (nicht committen)
 

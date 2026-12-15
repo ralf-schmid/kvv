@@ -137,6 +137,46 @@ class Pipeline(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+    def test_neuaufbau_aus_allen_rohdaten(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            out = os.path.join(tmp, "neu.sqlite")
+            st = replay.rebuild_all(self.raw, out)
+            self.assertEqual(st["bad_lines"], 0)
+            self.assertGreater(st["soll"], 0)
+            a = {r["trip_key"]: (r["state"], r["final_delay"], r["cancel_lead_min"], r["esc"])
+                 for r in rep.build(self.con(), D1, D3, now=NOW)["res"]}
+            b = {r["trip_key"]: (r["state"], r["final_delay"], r["cancel_lead_min"], r["esc"])
+                 for r in rep.build(c.connect(out), D1, D3, now=NOW)["res"]}
+            self.assertEqual(a, b)
+            self.assertFalse(os.path.exists(out + "-wal") and os.path.getsize(out + "-wal"))  # alles im Hauptfile
+            with self.assertRaises(SystemExit):
+                replay.rebuild_all(self.raw, out)  # ueberschreibt nichts ohne force
+            replay.rebuild_all(self.raw, out, force=True)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_install_nur_bei_gestopptem_collector(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            live, new, hb = (os.path.join(tmp, n) for n in ("bahn.sqlite", "neu.sqlite", "heartbeat"))
+            for p, txt in ((live, "alt"), (live + "-wal", "altwal"), (new, "neu")):
+                with open(p, "w") as f:
+                    f.write(txt)
+            with open(hb, "w") as f:
+                f.write(str(NOW - 30))
+            with self.assertRaises(SystemExit):
+                replay.install(new, live, hb, now=NOW)            # Collector lief vor 30 s
+            self.assertEqual(open(live).read(), "alt")
+            bak = replay.install(new, live, hb, now=NOW + 300)     # gestoppt
+            self.assertEqual(open(live).read(), "neu")
+            self.assertEqual(open(bak).read(), "alt")
+            self.assertEqual(open(bak + "-wal").read(), "altwal")  # WAL wandert mit, nicht in die neue DB
+            self.assertFalse(os.path.exists(live + "-wal"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Wilson(unittest.TestCase):
     def test_referenzwerte(self):
         # Referenz: Wilson 1927 / Agresti-Coull 1998; 10 von 100 -> [5,52 %; 17,44 %]
