@@ -61,6 +61,21 @@ Für Weitergabe (Gemeinde, Ministerium) ohne Server: `docker compose run --rm we
 
 `python replay.py --from … --to …` baut die Datenbank aus den Rohdaten über denselben Code-Pfad neu auf und vergleicht jede Fahrt und jede Messlücke. Der Wochenbericht macht das automatisch (`--verify`) und nennt das Ergebnis unter „Datenqualität“; bei Abweichung wird keine Mail verschickt. Soll-Fahrpläne werden seit dieser Version ebenfalls als Rohdaten archiviert; für ältere Tage übernimmt das Replay sie aus der DB und sagt das.
 
+## Sicherung und Wiederherstellung
+
+Die Daten liegen per Bind Mount in `./data` auf dem Host; Neustart, Rebuild und `docker compose down` lassen sie unberührt. Gefährlich sind nur `git clean -fdx` (löscht das ignorierte `data/`) und das Löschen des Projektordners. Zu sichern sind vor allem `data/raw/` (ZFS-Snapshot des Datasets plus eine Kopie außerhalb der NAS): Die Datenbank lässt sich daraus vollständig neu bauen.
+
+Neuaufbau, z. B. nach Verlust oder Beschädigung von `bahn.sqlite`:
+
+```bash
+docker compose stop
+# 2 Minuten warten (Heartbeat des Collectors muss älter als 120 s sein)
+docker compose run --rm --no-deps reporter python replay.py --rebuild --install
+docker compose up -d
+```
+
+`--rebuild` schreibt zuerst `data/bahn.rebuilt.sqlite` und fasst die bestehende DB nicht an. `--install` tauscht erst danach, und nur wenn der Collector seit mindestens 120 s nicht mehr geschrieben hat; die alte DB bleibt als `bahn.sqlite.bak-<Zeitstempel>` liegen. Ohne `--install` lässt sich die neue Datei vorher prüfen. Nicht enthalten sind fehlgeschlagene Abrufe (die haben keine Rohdaten); für die Messlücken zählen ohnehin nur erfolgreiche Abrufe. Die Weboberfläche rechnet ihre Tagesergebnisse beim nächsten Aufruf neu.
+
 Bericht von Hand erzeugen:
 
 ```bash
