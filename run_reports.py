@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Plant den Wochenbericht: Standard Montag 05:00 (Europe/Berlin) fuer die Vorwoche Mo-So."""
+"""Plant den Wochenbericht: Standard Montag 05:00 (Europe/Berlin) fuer die Vorwoche Mo-So.
+
+Holt beim Start einen verpassten Bericht der Vorwoche nach (z. B. NAS war Montag frueh aus).
+"""
 import datetime as dt
 import os
 import subprocess
@@ -21,15 +24,50 @@ def next_run(now):
     return t
 
 
-while True:
-    now = dt.datetime.now(c.TZ)
-    nxt = next_run(now)
-    print("naechster Bericht:", nxt, flush=True)
-    while dt.datetime.now(c.TZ) < nxt:
-        time.sleep(30)
-    today = dt.datetime.now(c.TZ).date()
-    monday = today - dt.timedelta(days=today.weekday())
-    d0, d1 = monday - dt.timedelta(days=7), monday
-    cmd = [sys.executable, "report.py", "--from", d0.isoformat(), "--to", d1.isoformat()] + (["--mail"] if MAIL else [])
+def last_week(now):
+    """[Montag, Montag) der zuletzt abgeschlossenen Woche."""
+    monday = now.date() - dt.timedelta(days=now.weekday())
+    return monday - dt.timedelta(days=7), monday
+
+
+def missed(now, outdir):
+    """Letzter planmaessiger Termin vor now, falls dessen Bericht fehlt, sonst None."""
+    prev = next_run(now) - dt.timedelta(days=7)
+    d0, d1 = last_week(prev)
+    if os.path.exists(os.path.join(outdir, f"bericht_{d0.isoformat()}_{d1.isoformat()}.html")):
+        return None
+    return prev
+
+
+def has_polls(d0, d1):
+    t = lambda d: int(dt.datetime(d.year, d.month, d.day, tzinfo=c.TZ).timestamp())
+    con = c.connect()
+    try:
+        return con.execute("SELECT 1 FROM polls WHERE ts>=? AND ts<? LIMIT 1", (t(d0), t(d1))).fetchone() is not None
+    finally:
+        con.close()
+
+
+def run(now):
+    d0, d1 = last_week(now)
+    cmd = [sys.executable, "report.py", "--from", d0.isoformat(), "--to", d1.isoformat(), "--verify"] + (["--mail"] if MAIL else [])
     print("starte", cmd, flush=True)
     subprocess.run(cmd, check=False)
+
+
+def main():
+    outdir = os.path.join(c.DATA_DIR, "reports")
+    prev = missed(dt.datetime.now(c.TZ), outdir)
+    if prev and has_polls(*last_week(prev)):
+        print("verpassten Bericht nachholen fuer Termin", prev, flush=True)
+        run(prev)
+    while True:
+        nxt = next_run(dt.datetime.now(c.TZ))
+        print("naechster Bericht:", nxt, flush=True)
+        while dt.datetime.now(c.TZ) < nxt:
+            time.sleep(30)
+        run(dt.datetime.now(c.TZ))
+
+
+if __name__ == "__main__":
+    main()
