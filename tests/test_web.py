@@ -65,6 +65,11 @@ class Web(unittest.TestCase):
         self.assertEqual([x["day"] for x in d["days"]], [D1.isoformat()])
         self.assertTrue(d["days"][0]["has_soll"])
 
+    def test_zeitraum_beginnt_mit_messbeginn(self):
+        d = json.loads(self.get(f"/api/data?from={D1 - dt.timedelta(days=20)}&to={D1 + dt.timedelta(days=1)}")[2])
+        self.assertEqual(d["meta"]["von"], D1.isoformat())
+        self.assertEqual([x["day"] for x in d["days"]], [D1.isoformat()])
+
     def test_ungueltiger_zeitraum(self):
         for q in ("from=2026-12-17&to=2026-12-16", "from=kaputt", "from=2020-01-01&to=2026-12-16", "to=2026-13-01"):
             with self.assertRaises(urllib.error.HTTPError) as e:
