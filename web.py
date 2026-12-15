@@ -28,6 +28,10 @@ DB = None  # Pfad zur DB; None = Standard (DATA_DIR/bahn.sqlite)
 
 def payload(con, d0, d1, now=None):
     now = int(time.time()) if now is None else now
+    # Tage vor Messbeginn nicht zeigen: sie haetten 0 % Abdeckung und verfaelschten Durchschnitte
+    first = con.execute("SELECT MIN(ts) FROM polls").fetchone()[0]
+    if first is not None:
+        d0 = min(max(d0, dt.datetime.fromtimestamp(first, c.TZ).date()), d1)
     gold.ensure(con, d0, d1, now=now)
     trips, days = gold.load(con, d0, d1)
     ferien = rep.load_ferien()
