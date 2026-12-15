@@ -86,34 +86,45 @@ def overlaps(gaps, a, b):
 
 
 def classify(trip, obs, gaps):
-    """Ergebnis-Dict je Fahrt."""
+    """Ergebnis-Dict je Fahrt. obs: Beobachtungen der Fahrt, nach ts sortiert.
+
+    Massgeblich ist der letzte Stand: Eine Ausfallmeldung, die das System spaeter
+    zuruecknimmt, zaehlt nicht als Ausfall. Ob der Collector lief, wird im Fenster
+    vor der *prognostizierten* Abfahrt geprueft (bei Verspaetung liegt sie nach Soll).
+    """
     soll = trip["soll"]
     r = dict(trip)
     r.update(state="", final_delay=None, cancel_lead_min=None, first_cancel_ts=None, esc={}, note="")
-    healthy = not overlaps(gaps, soll - 15 * 60, soll + 60)
     if not obs:
+        healthy = not overlaps(gaps, soll - 15 * 60, soll + 60)
         r["state"] = "nie gelistet" if healthy else "unklar (Messluecke)"
         r["note"] = "nur im Soll-Fahrplan; nie in der Echtzeitliste"
         return r
-    canc = [o for o in obs if o["cancelled"]]
-    if canc:
+    last = obs[-1]
+    if last["cancelled"]:
+        i = len(obs) - 1
+        while i > 0 and obs[i - 1]["cancelled"]:
+            i -= 1
         r["state"] = "Ausfall (gemeldet)"
-        r["first_cancel_ts"] = canc[0]["ts"]
-        r["cancel_lead_min"] = round((soll - canc[0]["ts"]) / 60, 1)
+        r["first_cancel_ts"] = obs[i]["ts"]
+        r["cancel_lead_min"] = round((soll - obs[i]["ts"]) / 60, 1)
     else:
-        last = obs[-1]
+        if any(o["cancelled"] for o in obs):
+            r["note"] = "zwischenzeitlich als Ausfall gemeldet, Meldung zurueckgenommen; "
         dep = last["real"] or soll
         if last["ts"] >= dep - VANISH_SEC:
             if not last["has_rt"]:
                 r["state"] = "ohne Echtzeit"
-                r["note"] = "Prognose = Soll, keine Echtzeitdaten"
+                r["note"] += "Prognose = Soll, keine Echtzeitdaten"
             else:
                 r["state"] = "gefahren"
                 r["final_delay"] = last["delay_min"] if last["delay_min"] is not None else 0
         else:
+            healthy = not overlaps(gaps, dep - 15 * 60, dep + 60)
             r["state"] = "verschwunden" if healthy else "unklar (Messluecke)"
-            r["note"] = f"zuletzt gesehen {round((dep - last['ts']) / 60, 1)} Min vor Abfahrt"
+            r["note"] += f"zuletzt gesehen {round((dep - last['ts']) / 60, 1)} Min vor Abfahrt"
             r["last_seen_min_before"] = round((dep - last["ts"]) / 60, 1)
+    r["note"] = r["note"].rstrip("; ")
     # Prognose-Entwicklung
     for off in OFFSETS:
         cand = [o for o in obs if o["ts"] <= soll - off * 60]
@@ -129,13 +140,15 @@ def agg_row(rows):
     driven = [x for x in rows if x["state"] == "gefahren"]
     canc = [x for x in rows if x["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
     unclear = [x for x in rows if x["state"].startswith("unklar") or x["state"] == "ohne Echtzeit"]
+    reported = sum(1 for x in canc if x["state"] == "Ausfall (gemeldet)")
     base = n - len(unclear)
     d = [x["final_delay"] for x in driven if x["final_delay"] is not None]
     late3 = sum(1 for v in d if v >= 3)
     late6 = sum(1 for v in d if v >= 6)
     pct = lambda a, b: (100.0 * a / b) if b else None
     return dict(
-        n=n, gewertet=base, gefahren=len(driven), ausfall=len(canc), unklar=len(unclear),
+        n=n, gewertet=base, gefahren=len(driven), ausfall=len(canc), ausfall_gemeldet=reported,
+        unklar=len(unclear),
         ausfall_pct=pct(len(canc), base), ab3=late3, ab3_pct=pct(late3, len(driven)),
         ab6=late6, ab6_pct=pct(late6, len(driven)),
         avg=(statistics.mean(d) if d else None), p90=percentile(d, 0.9), max=(max(d) if d else None),
@@ -158,12 +171,12 @@ def tbl(headers, rows, cls=""):
 
 
 def agg_table(groups, label_name):
-    hdr = [label_name, "Fahrten", "gewertet", "Ausfall", "Ausfall %", "≥3 Min", "≥3 Min %",
+    hdr = [label_name, "Fahrten", "gewertet", "Ausfall", "davon gemeldet", "Ausfall %", "≥3 Min", "≥3 Min %",
            "≥6 Min", "≥6 Min %", "Ø Verspät. (Min)", "P90", "Max", "unklar"]
     rows = []
     for k, rr in groups:
         a = agg_row(rr)
-        rows.append([k, a["n"], a["gewertet"], a["ausfall"], fmt(a["ausfall_pct"], 1, " %"), a["ab3"],
+        rows.append([k, a["n"], a["gewertet"], a["ausfall"], a["ausfall_gemeldet"], fmt(a["ausfall_pct"], 1, " %"), a["ab3"],
                      fmt(a["ab3_pct"], 1, " %"), a["ab6"], fmt(a["ab6_pct"], 1, " %"), fmt(a["avg"]),
                      fmt(a["p90"], 0), fmt(a["max"], 0), a["unklar"]])
     return tbl(hdr, rows)
@@ -171,6 +184,32 @@ def agg_table(groups, label_name):
 
 def ts_str(ts):
     return dt.datetime.fromtimestamp(ts, c.TZ).strftime("%d.%m. %H:%M")
+
+
+def match_unkeyed(soll, obs):
+    """Soll-Fahrten ohne Beobachtung mit Echtzeit-Fahrten gleicher Soll-Zeit, Richtung und Linie verbinden.
+
+    Schutz gegen abweichende Trip-Keys (z. B. Zugnummer fehlt in einer der beiden Abfragen):
+    sonst entstuende ein falsches "nie gelistet" plus eine doppelte Fahrt. Nur eindeutige Treffer.
+    Aendert soll/obs in place, gibt die Zahl der Zuordnungen zurueck.
+    """
+    norm = lambda t: ((t["line"] or "").replace(" ", ""), t["dirc"], t["soll"])
+    extra = defaultdict(list)
+    for k, t in soll.items():
+        if t.get("extra_not_in_soll"):
+            extra[norm(t)].append(k)
+    n = 0
+    for k, t in list(soll.items()):
+        if t.get("extra_not_in_soll") or k in obs:
+            continue
+        cand = extra.get(norm(t), [])
+        if len(cand) == 1:
+            obs[k] = obs.pop(cand[0])
+            t["train_num"] = t.get("train_num") or soll[cand[0]]["train_num"]
+            del soll[cand[0]]
+            cand.clear()
+            n += 1
+    return n
 
 
 def build(con, d0, d1, school_only=False):
@@ -193,6 +232,15 @@ def build(con, d0, d1, school_only=False):
             soll[o["trip_key"]] = dict(trip_key=o["trip_key"], soll=o["soll"], line=o["line"],
                                        direction=o["direction"], dirc=o["dirc"], train_num=o["train_num"],
                                        mot=o["mot"], extra_not_in_soll=True)
+    merged = match_unkeyed(soll, obs)
+    days = []
+    d = d0
+    while int(dt.datetime(d.year, d.month, d.day, tzinfo=c.TZ).timestamp()) < t1:
+        days.append(d)
+        d += dt.timedelta(days=1)
+    soll_days = {dt.datetime.fromtimestamp(t, c.TZ).date() for t, in con.execute(
+        "SELECT soll FROM soll WHERE soll>=? AND soll<?", (t0, t1))}
+    no_soll_days = [d for d in days if d not in soll_days]
     polls = [(r[0], r[1]) for r in con.execute("SELECT ts,ok FROM polls WHERE ts>=? AND ts<? ORDER BY ts", (t0, t1))]
     now = int(dt.datetime.now(c.TZ).timestamp())
     gaps = find_gaps(polls, t0, min(t1, now))
@@ -211,7 +259,8 @@ def build(con, d0, d1, school_only=False):
         "SELECT subject,subtitle,first_seen,last_seen FROM notices WHERE last_seen>=? AND first_seen<? ORDER BY first_seen",
         (t0, t1)).fetchall()
     statuses = con.execute("SELECT status,n,example FROM status_seen ORDER BY n DESC").fetchall()
-    return dict(t0=t0, t1=t1, res=res, gaps=gaps, polls=polls, notices=notices, statuses=statuses, ferien=ferien)
+    return dict(t0=t0, t1=t1, res=res, gaps=gaps, polls=polls, notices=notices, statuses=statuses, ferien=ferien,
+                merged=merged, no_soll_days=no_soll_days)
 
 
 def write_outputs(data, d0, d1, outdir):
@@ -255,7 +304,6 @@ def write_outputs(data, d0, d1, outdir):
             (fmt(cov, 1, " %"), "Messabdeckung")]) + "</div>")
     parts.append("<h2>1. Gesamt</h2>" + agg_table([("Alle Tage", res), ("Nur Schultage (Mo–Fr, ohne Ferien)", school_rows)], "Auswahl"))
     parts.append("<h2>2. Nach Linie und Richtung</h2>" + agg_table(groups_by(lambda r: f"{r['linie']} · {r['richtung']}"), "Linie · Richtung"))
-    order = [w[0] for w in WINDOWS] + ["00:00-05:00 / 08:30-11:30 Rest"]
     parts.append("<h2>3. Nach Tageszeit (nur Schultage)</h2>" + agg_table(
         groups_by(lambda r: f"{r['window']} · {r['richtung']}", school_rows), "Zeitfenster · Richtung"))
     parts.append("<h2>4. Nach Tag</h2>" + agg_table(
@@ -308,6 +356,11 @@ def write_outputs(data, d0, d1, outdir):
         parts.append(tbl(["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], rows))
     # Messluecken
     parts.append("<h2>9. Datenqualität</h2>")
+    if data.get("no_soll_days"):
+        parts.append("<p><b>Ohne Soll-Fahrplan:</b> " + ", ".join(f"{WD[d.weekday()]} {d.strftime('%d.%m.')}" for d in data["no_soll_days"])
+                     + " – an diesen Tagen fehlt der Abgleich mit dem Fahrplan; Fahrten, die nie in der Echtzeitliste standen, sind dort nicht erfasst. Die Ausfallzahl ist für diese Tage eine Untergrenze.</p>")
+    if data.get("merged"):
+        parts.append(f"<p>Zuordnung ohne Zugnummer: {data['merged']} Fahrt(en) wurden über Soll-Zeit, Linie und Richtung statt über die Zugnummer zugeordnet.</p>")
     if gaps:
         parts.append(f"<p>{len(gaps)} Messlücken (>{GAP_SEC} s ohne erfolgreichen Abruf), zusammen {fmt(gap_total/60,0)} Min. Fahrten, deren Abfahrtsfenster in eine Lücke fällt, werden als <i>unklar</i> geführt und nicht als Ausfall gezählt.</p>")
         parts.append(tbl(["von", "bis", "Dauer"], [[ts_str(a), ts_str(b), f"{fmt((b-a)/60,0)} Min"] for a, b in gaps[:50]]))
@@ -316,7 +369,8 @@ def write_outputs(data, d0, d1, outdir):
     parts.append("<h2>Methodik und Grenzen</h2><ul>"
                  "<li>Erfasst werden alle Schienenfahrten, die laut Fahrplan in Jöhlingen halten (S4, RB/RE 45). Busse sind nicht enthalten. Jöhlingen West liegt rund 500 m entfernt auf gerader Strecke und wird nicht separat erfasst.</li>"
                  "<li>Die Verspätung ist die <b>letzte Echtzeit-Prognose</b> des KVV-Systems kurz vor der Abfahrt, nicht eine gemessene Ist-Abfahrt. Abweichungen von wenigen Minuten sind möglich.</li>"
-                 "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt als ausgefallen. <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt.</li>"
+                 "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt als ausgefallen. <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung, obwohl der Abruf in den 15 Minuten vor der prognostizierten Abfahrt lückenlos lief. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt; die Spalte „davon gemeldet“ zeigt die vom System bestätigten Ausfälle getrennt.</li>"
+                 "<li>Maßgeblich ist der letzte Stand vor der Abfahrt: Nimmt das System eine Ausfallmeldung zurück und die Fahrt findet statt, zählt sie als gefahren. Der Meldevorlauf eines Ausfalls zählt ab der Meldung, die bis zur Abfahrt bestehen blieb.</li>"
                  "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
     if data["statuses"]:

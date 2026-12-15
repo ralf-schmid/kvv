@@ -23,11 +23,13 @@ run_reports.py: Montag 05:00 für die Vorwoche (Mo–So)
 | Ergebnis | Bedeutung |
 |---|---|
 | `gefahren` | Letzte Echtzeit-Prognose kurz vor Abfahrt = gewertete Verspätung |
-| `Ausfall (gemeldet)` | System kennzeichnet die Fahrt als ausgefallen; Vorlauf der Meldung wird gespeichert |
-| `verschwunden` | Fahrt war gelistet und verschwand >2 Min vor Abfahrt ohne Kennzeichnung (sehr wahrscheinlich Ausfall) |
+| `Ausfall (gemeldet)` | Letzter Stand vor Abfahrt: System kennzeichnet die Fahrt als ausgefallen; Vorlauf ab der Meldung, die bis zur Abfahrt bestehen blieb. Zurückgenommene Meldungen zählen nicht |
+| `verschwunden` | Fahrt war gelistet und verschwand >2 Min vor der prognostizierten Abfahrt ohne Kennzeichnung, Collector lief in den 15 Min davor lückenlos (sehr wahrscheinlich Ausfall) |
 | `nie gelistet` | Im Soll-Fahrplan, aber nie in der Echtzeitliste (früh gestrichen) |
 | `unklar (Messluecke)` | Abfahrtsfenster liegt in einer Messlücke des Collectors, wird **nicht** als Ausfall gezählt |
 | `ohne Echtzeit` | Keine Echtzeitdaten, Prognose = Soll |
+
+Findet der Bericht eine Soll-Fahrt nicht unter ihrer Zugnummer in der Echtzeit, ordnet er sie eindeutig über Soll-Zeit, Linie und Richtung zu (Schutz vor falschem `nie gelistet`). Tage ohne Soll-Fahrplan weist der Bericht unter „Datenqualität“ aus.
 
 Zusätzlich je Fahrt die Prognose-Entwicklung bei T‑30/‑15/‑10/‑5/‑2 Min. Daraus entstehen die Kennzahlen „Verspätung wuchs kurz vor Abfahrt“ und „Ausfall wurde nur X Min vorher gemeldet“.
 
@@ -72,7 +74,9 @@ python3 -m unittest discover -s tests -v
 ```
 
 - `tests/test_parse.py`: Parser gegen eine echte Live-Antwort vom 15.12.2026 (`fixture_live_2026-12-15.json`).
-- `tests/simulate.py` / `test_simulation.py`: End-to-End mit synthetischen Szenarien (pünktlich, Verspätung wächst, Ausfall spät gemeldet, verschwunden, nie gelistet, Messlücke).
+- `tests/simulate.py` / `test_simulation.py`: End-to-End mit synthetischen Szenarien (pünktlich, Verspätung wächst, Ausfall spät gemeldet, zurückgenommene Ausfallmeldung, verschwunden, nie gelistet, Messlücke, Messlücke bei verspäteter Fahrt, Zugnummer fehlt im Soll, Tag ohne Soll).
+- `tests/test_classify.py`: Invariantentest – eine gefahrene Fahrt wird bei keiner Lage und Länge einer Messlücke (Sweep über Verspätung 0–45 Min) als Ausfall gezählt; dazu Einheitentests der Hilfsfunktionen.
+- `tests/test_run_reports.py`: Wochenplanung und Nachholen eines verpassten Berichts.
 
 ## Bekannte Grenzen
 

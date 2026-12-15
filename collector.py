@@ -28,6 +28,7 @@ FAST_WINDOW_MIN = int(os.environ.get("FAST_WINDOW_MIN", "12"))
 LIMIT = int(os.environ.get("LIMIT", "40"))
 SOLL_HOUR = int(os.environ.get("SOLL_HOUR", "3"))
 RAW_KEEP_DAYS = int(os.environ.get("RAW_KEEP_DAYS", "120"))
+SOLL_RETRY_SEC = 30 * 60  # nach fehlgeschlagenem Soll-Snapshot nicht bei jedem Poll erneut blaettern
 
 log = logging.getLogger("collector")
 STOP = False
@@ -200,12 +201,14 @@ def main():
         except Exception as e:
             log.warning("Soll-Snapshot %s fehlgeschlagen: %s", d, e)
     last_soll_day = dt.datetime.now(c.TZ).date()
+    last_soll_try = 0
     while not STOP:
         t0 = time.time()
         obs = poll_once(con)
         heartbeat()
         now = dt.datetime.now(c.TZ)
-        if now.hour >= SOLL_HOUR and last_soll_day != now.date():
+        if now.hour >= SOLL_HOUR and last_soll_day != now.date() and time.time() - last_soll_try >= SOLL_RETRY_SEC:
+            last_soll_try = time.time()
             try:
                 snapshot_soll(con, (now + dt.timedelta(days=1)).date())
                 prune_raw()

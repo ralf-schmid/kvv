@@ -44,25 +44,29 @@ def main():
         (H(8, 28), "15811", "R", "never", ),         # nie gelistet (nur Soll)
         (H(8, 46), "85421", "R", "gap"),             # Abfahrt in Messluecke -> unklar
         (H(9, 10), "85512", "H", "delay5"),
+        (H(9, 40), "85514", "H", "flap"),            # Ausfall T-40..T-30 gemeldet, dann zurueckgenommen
+        (H(10, 10), "85516", "H", "nokey"),          # Soll-Abfrage ohne Zugnummer -> Fallback-Zuordnung
+        (H(10, 20), "85518", "R", "delay_gap"),      # +20 Min, Luecke nach Soll vor Prognose -> unklar
     ]
     con = c.connect()
-    for soll, tn, dirc, _ in trips:
+    for soll, tn, dirc, sc in trips:
+        key, stn = (f"S4|{dirc}|{int(soll.timestamp())}", None) if sc == "nokey" else (f"{tn}|{int(soll.timestamp())}", tn)
         con.execute("INSERT OR REPLACE INTO soll VALUES (?,?,?,?,?,?,?,?)",
-                    (f"{tn}|{int(soll.timestamp())}", int(soll.timestamp()), "S4", "X", dirc, tn, "1", 0))
+                    (key, int(soll.timestamp()), "S4", "X", dirc, stn, "1", 0))
     con.commit()
-    gap = (H(8, 30), H(8, 52))
+    gaps = [(H(8, 30), H(8, 52)), (H(10, 25), H(10, 45))]
     t = H(6, 30)
-    end = H(9, 30)
+    end = H(11, 0)
     while t < end:
         ts = int(t.timestamp())
-        if gap[0] <= t < gap[1]:
+        if any(a <= t < b for a, b in gaps):
             col.store_poll(con, ts, 0, None, None, 0, "simulated outage")
             t += dt.timedelta(seconds=60)
             continue
         deps = []
         for soll, tn, dirc, sc in trips:
             mins_to = (soll - t).total_seconds() / 60
-            late = {"late_grow": 8, "delay5": 5, "vanish": 2}.get(sc, 0)
+            late = {"late_grow": 8, "delay5": 5, "vanish": 2, "delay_gap": 20}.get(sc, 0)
             if mins_to > 150 or mins_to < -late:  # EFA listet bis zur (prognostizierten) Abfahrt
                 continue
             if sc == "ontime":
@@ -80,7 +84,14 @@ def main():
                     deps.append(item(soll, soll + dt.timedelta(minutes=2), "S4", tn, dirc, delay=2))
             elif sc == "delay5":
                 deps.append(item(soll, soll + dt.timedelta(minutes=5), "S4", tn, dirc, delay=5))
-            elif sc == "gap":
+            elif sc == "flap":
+                if 30 < mins_to <= 40:
+                    deps.append(item(soll, None, "S4", tn, dirc, status="TRIP_CANCELLED", delay=-9999))
+                else:
+                    deps.append(item(soll, soll + dt.timedelta(minutes=1), "S4", tn, dirc, delay=1))
+            elif sc == "delay_gap":
+                deps.append(item(soll, soll + dt.timedelta(minutes=20), "S4", tn, dirc, delay=20))
+            elif sc in ("gap", "nokey"):
                 deps.append(item(soll, soll, "S4", tn, dirc, delay=0))
         # Bus + Einzeleintrag als dict statt Liste testen
         deps.append(item(t + dt.timedelta(minutes=9), t + dt.timedelta(minutes=9), "159", None, "H", mot="6", delay=0))
@@ -94,10 +105,14 @@ def main():
     assert len(single) == 1, "Einzel-Dict als departureList muss funktionieren"
     assert not c.parse_departures({"departureList": [item(H(9, 0), H(9, 0), "159", None, "H", mot="6")]}, 1)[0], "Bus muss draussen bleiben"
 
-    data = rep.build(con, day, day + dt.timedelta(days=1))
+    data = rep.build(con, day, day + dt.timedelta(days=2))  # Folgetag ohne Soll-Fahrplan
+    assert data["no_soll_days"] == [day + dt.timedelta(days=1)], data["no_soll_days"]
+    assert data["merged"] == 1, data["merged"]
     expect = {"85404": "gefahren", "85490": "gefahren", "85473": "Ausfall (gemeldet)", "85408": "verschwunden",
-              "85410": "gefahren", "15811": "nie gelistet", "85421": "unklar (Messluecke)", "85512": "gefahren"}
+              "85410": "gefahren", "15811": "nie gelistet", "85421": "unklar (Messluecke)", "85512": "gefahren",
+              "85514": "gefahren", "85516": "gefahren", "85518": "unklar (Messluecke)"}
     got = {r["train_num"]: r for r in data["res"]}
+    assert len(data["res"]) == len(trips), "Fallback-Zuordnung darf keine Doppelfahrt erzeugen"
     bad = 0
     for tn, st in expect.items():
         ok = got[tn]["state"] == st
@@ -106,7 +121,8 @@ def main():
               "| lead", got[tn]["cancel_lead_min"], "| esc", got[tn]["esc"])
     assert got["85490"]["final_delay"] == 8 and got["85512"]["final_delay"] == 5
     assert got["85473"]["cancel_lead_min"] in (4.0, 5.0)  # erster Ausfall-Poll bei T-4 Min
-    h, cs, overall = rep.write_outputs(data, day, day + dt.timedelta(days=1), os.path.join(c.DATA_DIR, "reports"))
+    assert got["85514"]["final_delay"] == 1 and "zwischenzeitlich" in got["85514"]["note"]
+    h, cs, overall = rep.write_outputs(data, day, day + dt.timedelta(days=2), os.path.join(c.DATA_DIR, "reports"))
     print("Bericht:", h, "\nCSV:", cs, "\nGesamt:", overall)
     sys.exit(1 if bad else 0)
 
