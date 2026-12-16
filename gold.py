@@ -19,10 +19,11 @@ def materialize(con, day, now):
     data = rep.build(con, day, day + dt.timedelta(days=1), now=now)
     con.execute("DELETE FROM trips WHERE day=?", (day.isoformat(),))
     con.executemany(
-        "INSERT INTO trips(day,trip_key,soll,line,dirc,direction,train_num,state,final_delay,cancel_lead_min,esc,note) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO trips(day,trip_key,soll,line,dirc,direction,train_num,state,final_delay,cancel_lead_min,esc,note,avg) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [(day.isoformat(), r["trip_key"], r["soll"], r["line"], r["dirc"], r["direction"], r["train_num"], r["state"],
-          r["final_delay"], r["cancel_lead_min"], json.dumps(r["esc"]), r["note"]) for r in data["res"]])
+          r["final_delay"], r["cancel_lead_min"], json.dumps(r["esc"]), r["note"],
+          json.dumps(r["avg"], ensure_ascii=False)) for r in data["res"]])
     final = now >= rep.day_start(day + dt.timedelta(days=1)) + FINAL_AFTER_SEC
     con.execute("INSERT OR REPLACE INTO trip_days VALUES (?,?,?,?,?,?,?)",
                 (day.isoformat(), now, rep.CLASSIFY_VERSION, int(final), len(data["res"]), data["coverage"],
@@ -48,11 +49,12 @@ def ensure(con, d0, d1, now=None):
 
 
 def load(con, d0, d1):
-    cols = "day,trip_key,soll,line,dirc,direction,train_num,state,final_delay,cancel_lead_min,esc,note"
+    cols = "day,trip_key,soll,line,dirc,direction,train_num,state,final_delay,cancel_lead_min,esc,note,avg"
     trips = [dict(zip(cols.split(","), r)) for r in con.execute(
         f"SELECT {cols} FROM trips WHERE day>=? AND day<? ORDER BY soll", (d0.isoformat(), d1.isoformat()))]
     for t in trips:
         t["esc"] = {int(k): v for k, v in json.loads(t["esc"] or "{}").items()}
+        t["avg"] = json.loads(t["avg"] or '{"level": "keine Daten"}')
     days = [dict(zip(("day", "computed_at", "final", "n", "coverage", "has_soll"), r)) for r in con.execute(
         "SELECT day,computed_at,final,n,coverage,has_soll FROM trip_days WHERE day>=? AND day<? ORDER BY day",
         (d0.isoformat(), d1.isoformat()))]

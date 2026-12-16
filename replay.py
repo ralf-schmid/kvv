@@ -27,8 +27,9 @@ import zlib
 import collector as col
 import common as c
 import report as rep
+import ticker
 
-COMPARE = ("state", "final_delay", "cancel_lead_min")
+COMPARE = ("state", "final_delay", "cancel_lead_min", "avg")
 
 
 RAW_NAME = re.compile(r"\d{4}-\d{2}-\d{2}\.jsonl\.gz")
@@ -56,6 +57,31 @@ def load_file(con, path, st):
         st["bad_lines"] += 1
 
 
+def load_ticker(con, raw_dir, st, until=None):
+    """Verkehrsmeldungen (raw/ticker) bis einschliesslich Tag until einspielen.
+
+    Immer ab der ersten Datei: Meldungen gelten oft wochenlang, und der Vorlauf haengt am
+    ersten Abruf, der sie enthielt. Unveraenderte Seiten parst ticker.py nur einmal.
+    """
+    d = os.path.join(raw_dir, "ticker")
+    files = sorted(f for f in os.listdir(d) if RAW_NAME.fullmatch(f)) if os.path.isdir(d) else []
+    for fn in files:
+        if until and fn[:10] > until.isoformat():
+            break
+        try:
+            with gzip.open(os.path.join(d, fn), "rt", encoding="utf-8") as f:
+                for ln in f:
+                    try:
+                        rec = json.loads(ln)
+                    except ValueError:
+                        st["bad_lines"] += 1
+                        continue
+                    ticker.load_record(con, rec)
+                    st["ticker"] = st.get("ticker", 0) + 1
+        except (EOFError, OSError, zlib.error):
+            st["bad_lines"] += 1
+
+
 def rebuild(con, raw_dir, d0, d1):
     """Rohdaten der Tage d0-1 .. d1 (Rand fuer Luecken und Vortags-Soll) in con einspielen."""
     st = dict(polls=0, soll_pages=0, bad_lines=0, missing_raw=[])
@@ -68,6 +94,7 @@ def rebuild(con, raw_dir, d0, d1):
         elif d0 <= d < d1:
             st["missing_raw"].append(d.isoformat())
         d += dt.timedelta(days=1)
+    load_ticker(con, raw_dir, st, until=d1)
     con.commit()
     return st
 
@@ -88,6 +115,7 @@ def rebuild_all(raw_dir, out, force=False):
     con.execute("PRAGMA synchronous=OFF")
     for fn in files:
         load_file(con, os.path.join(raw_dir, fn), st)
+    load_ticker(con, raw_dir, st)
     con.commit()
     st["obs"] = con.execute("SELECT COUNT(*) FROM obs").fetchone()[0]
     st["soll"] = con.execute("SELECT COUNT(*) FROM soll").fetchone()[0]
@@ -190,7 +218,7 @@ def main():
         st = rebuild_all(os.path.join(c.DATA_DIR, "raw"), out, force=a.force)
         print(f"Neu aufgebaut in {time.time() - t:.0f} s: {st['files']} Tagesdateien ({st['first']} bis {st['last']}), "
               f"{st['polls']} Abrufe, {st['obs']} Beobachtungen, {st['soll_pages']} Soll-Seiten ({st['soll']} Soll-Fahrten), "
-              f"{st['bad_lines']} unlesbare Zeilen -> {out}")
+              f"{st.get('ticker', 0)} Abrufe Verkehrsmeldungen, {st['bad_lines']} unlesbare Zeilen -> {out}")
         if a.install:
             bak = install(out, c.DB_PATH, os.path.join(c.DATA_DIR, "heartbeat"))
             print(f"In Betrieb: {c.DB_PATH}" + (f"; alte DB gesichert als {bak}" if bak else ""))

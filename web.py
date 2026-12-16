@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import common as c
 import gold
 import report as rep
+import ticker
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "web", "dashboard.html")
@@ -47,14 +48,23 @@ def payload(con, d0, d1, now=None):
             day=t["day"], t=s.strftime("%H:%M"), wd=s.weekday(), h=s.hour, win=rep.window_of(t["soll"]),
             line=(t["line"] or "").replace(" ", ""), dirc=t["dirc"] or "", ziel=t["direction"] or "",
             zug=t["train_num"] or "", state=t["state"], delay=t["final_delay"], lead=t["cancel_lead_min"],
-            esc=[t["esc"].get(o) for o in rep.OFFSETS], school=school.get(t["day"], False), note=t["note"] or ""))
+            esc=[t["esc"].get(o) for o in rep.OFFSETS], school=school.get(t["day"], False), note=t["note"] or "",
+            avg=t["avg"]))
     notices = [dict(subj=s or "", sub=u or "", first=rep.ts_str(f), last=rep.ts_str(l)) for s, u, f, l in con.execute(
         "SELECT subject,subtitle,first_seen,last_seen FROM notices WHERE last_seen>=? AND first_seen<? ORDER BY first_seen",
         (rep.day_start(d0), rep.day_start(d1)))]
+    t0, t1 = rep.day_start(d0), rep.day_start(d1)
+    lines = sorted({x["line"] for x in out if x["line"]})
+    avg_notices = [dict(vf=rep.ts_str(n["vf"]), vt=rep.ts_str(n["vt"]), day0=dt.datetime.fromtimestamp(n["vf"], c.TZ).date().isoformat(),
+                        day1=dt.datetime.fromtimestamp(n["vt"], c.TZ).date().isoformat(), subj=n["subject"] or "",
+                        cause=n["cause"], first=rep.ts_str(n["first"]), lines=sorted(n["lines"]))
+                   for n in ticker.notices_for(con, t0, t1, lines)]
+    tp = con.execute("SELECT COUNT(*), SUM(ok) FROM ticker_polls WHERE kind='list' AND ts>=? AND ts<?", (t0, t1)).fetchone()
     return dict(meta=dict(stop_id=c.STOP_ID, von=d0.isoformat(), bis=d1.isoformat(), offsets=rep.OFFSETS,
                           stand=dt.datetime.fromtimestamp(now, c.TZ).strftime("%d.%m.%Y %H:%M"),
                           version=rep.CLASSIFY_VERSION),
-                days=days, trips=out, notices=notices)
+                days=days, trips=out, notices=notices, avg_notices=avg_notices,
+                ticker=dict(n=tp[0] or 0, ok=tp[1] or 0))
 
 
 def parse_range(q, today):

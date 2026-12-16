@@ -29,6 +29,18 @@ services:
       # SMTP_PASS: ...
       # MAIL_FROM: ...
       # MAIL_TO: "du@example.org"
+  ticker:
+    build: .
+    container_name: bahn-ticker
+    restart: unless-stopped
+    command: ["python", "ticker.py"]   # Verkehrsmeldungen der AVG archivieren (avg.info)
+    healthcheck:
+      disable: true
+    volumes:
+      - ./data:/data
+    environment:
+      TICKER_LIST_SEC: "900"            # Liste alle 15 Min
+      TICKER_DETAIL_REFRESH_SEC: "3600" # Detailseite kurzer Meldungen stuendlich, Bauphasen taeglich
   web:
     build: .
     container_name: bahn-web

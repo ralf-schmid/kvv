@@ -13,9 +13,10 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - **Messlücken sind erstklassig:** Fahrten im Lückenfenster werden `unklar`, nie `Ausfall`.
 - **Nur Schiene** (S4, RB/RE 45); Busse werden gefiltert, aber roh archiviert.
 - **Nur Standard-Bibliothek:** wenig Wartung, kein Dependency-Risiko auf dem NAS.
+- **Verkehrsmeldungen der AVG als zweite Quelle, getrennt von der Messung:** Die Detailseiten nennen Ursache und Zugnummern. Zuordnung über Zugnummer (gleiches Format wie `trainNum`), die Messung bleibt allein maßgeblich für die Einstufung. Eigener Container `bahn-ticker`, damit ein langsamer Abruf von avg.info nie Messlücken im Collector erzeugt; eigene Rohdatei `raw/ticker/`, weil zwei Prozesse nicht sicher an dieselbe gzip-Datei anhängen.
 
 ## Datenarchitektur
-- **Schichten (Medallion):** Rohdaten `data/raw/*.jsonl.gz` (Bronze, append-only, unveränderlich, Schema-on-Read) → `polls`/`obs`/`soll`/`notices` (Silver, je Abruf geparst) → `trips`/`trip_days` (Gold, je Fahrt klassifiziert, Partition = Tag).
+- **Schichten (Medallion):** Rohdaten `data/raw/*.jsonl.gz` und `data/raw/ticker/*.jsonl.gz` (Bronze, append-only, unveränderlich, Schema-on-Read) → `polls`/`obs`/`soll`/`notices` und `ticker_polls`/`avg_notices`/`avg_notice_trains` (Silver, je Abruf geparst, Meldungen je Textfassung) → `trips`/`trip_days` (Gold, je Fahrt klassifiziert und mit AVG-Meldung annotiert, Partition = Tag).
 - **Rohdaten als Quelle der Wahrheit (Kappa-Prinzip):** Jede abgeleitete Sicht lässt sich aus dem unveränderlichen Log neu berechnen. `collector.ingest` ist der einzige Weg Rohdaten → DB, im Livebetrieb wie im Replay. Soll-Seiten werden mit `kind="soll"` mitarchiviert.
 - **Idempotente Partitionen:** `gold.materialize` löscht und schreibt einen Tag komplett. Neu gerechnet wird, wenn die Partition fehlt, noch offen ist (bis 06:00 des Folgetags) oder `CLASSIFY_VERSION` sich geändert hat. Test: Tagespartitionen ergeben exakt dasselbe wie eine Rechnung über den Gesamtzeitraum.
 - **Eine Logik für alles:** Bericht, Gold-Layer und Replay rufen `report.build`/`classify`. Die Weboberfläche aggregiert im Browser (OLAP-artig: Slice nach Richtung/Linie/Tagesart/Zeitfenster, Drill-down Tag → Fahrt), mit derselben Formel wie `agg_row`.
@@ -37,7 +38,11 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 | NAS-Ausfall/Neustart | Datenlücke | Heartbeat/Healthcheck, Lücken im Bericht ausgewiesen, optional zweiter Collector auf VPS |
 | Unbekanntes Ausfall-Flag | Ausfälle fallen unter `verschwunden` | `status_seen` auswerten, nach erstem Ausfall Parser prüfen |
 | Fahrplanwechsel 13.12.2026 | Vergleich mit Vorperioden schwierig | Soll wird täglich neu gezogen; Zeitraum vor/nach Wechsel getrennt betrachten |
-| Baustellen/SEV | als „Schlechtleistung“ gewertet | Hinweise des Betreibers werden im Bericht (Abschnitt 8) mit ausgegeben |
+| Baustellen/SEV | als „Schlechtleistung“ gewertet | Verkehrsmeldungen der AVG mit Ursache je Ausfall (Abschnitt 8), Hinweise der Fahrplanauskunft (Abschnitt 9) |
+| AVG-Meldungsseite ist HTML ohne API | Umbau bricht den Parser | unbekannte Struktur = Fehl-Abruf, nie „keine Meldung“; Abrufquote im Bericht; Fixture-Tests mit echten Seiten |
+| Ursache per Stichwort | Fehlzuordnung (z. B. „Willy-Brandt-Platz“ als Brand) | Zeile „Grund:“ hat Vorrang, Wortgrenzen, Originalbetreff steht daneben; Tests mit Gegenbeispielen |
+| Zugnummer in Meldung = Teilausfall woanders | Ausfall in Jöhlingen unterstellt | Meldung ändert nie die Einstufung; „gefahren trotz Meldung“ wird gesondert gezählt |
+| Lange Bauphasen-Meldung (Wochen) | pauschale Zuordnung jedes Ausfalls der Linie | Linien-Zuordnung nur bis 30 Std. Gültigkeit und nur für Meldungen ohne eigene Zugliste |
 | Trip-Key aus Soll- und Echtzeit-Abfrage weicht ab | falsches „nie gelistet“ plus Doppelfahrt | eindeutige Zuordnung über Soll-Zeit/Linie/Richtung (`match_unkeyed`), Anzahl im Bericht |
 | Soll-Snapshot fehlt für einen Tag | „nie gelistet“ an dem Tag blind | Tag wird unter Datenqualität genannt; Ausfallzahl dort als Untergrenze bezeichnet |
 | Wochenbericht-Termin verpasst (NAS aus) | Bericht fehlt | `run_reports.py` holt ihn beim Start nach |
@@ -51,6 +56,12 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - **Messlücke über Mitternacht/Wochengrenze zählte als Ausfall:** Die Lückensuche begann am Zeitraumanfang und unterstellte dort einen erfolgreichen Abruf. Eine Lücke von 23:30 bis 00:20 machte eine Fahrt um 00:05 zu `verschwunden`, ebenso eine verspätete Fahrt kurz vor Wochenende. Jetzt werden Abrufe 3 h vor und nach dem Zeitraum einbezogen (`MARGIN_SEC`). Folge: Wochen- und Tagesrechnung liefern identische Ergebnisse.
 - **Nachrechnung war unvollständig:** Soll-Fahrpläne wurden nicht roh archiviert, „nie gelistet“ war damit nicht aus Rohdaten belegbar. Jetzt archiviert.
 - **DB-Fehler beim Speichern** wurden als fehlgeschlagener Abruf verbucht (falsche Messlücke). Jetzt geloggt; die Rohdaten sind gesichert und per Replay nachtragbar.
+
+## Erweiterung 16.12.2026: Verkehrsmeldungen der AVG
+- `ticker.py` archiviert avg.info/fahrplan/verkehrsmeldungen.html (Liste 15 Min, Details bei Änderung, kurze Meldungen stündlich, lange täglich). Live geprüft: 10 Meldungen, Zuglisten und Ursachen korrekt gelesen.
+- Zuordnung `Zug` > `Linie` > `keine` > `keine Daten` (Regeln im README). `CLASSIFY_VERSION` 3, neue Spalte `trips.avg` (Migration in `common.connect`).
+- Beim Testen gefunden und behoben: Eine Meldung mit Zugliste wurde über die Linie auf andere Züge übertragen; Stichwort „Brand“ traf „Willy-Brandt-Platz“.
+- Offen: Ob die Fahrplanauskunft (`lineInfos`, Tabelle `notices`) dieselben Meldungen trägt, lässt sich mit den Rohdaten auf der NAS prüfen; ein Abgleich beider Quellen wäre eine weitere Gegenprobe.
 
 ## Roadmap (offen)
 1. Nach 1–2 Tagen Livedaten: Status-Werte prüfen, Klassifikation ggf. anpassen.

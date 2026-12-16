@@ -72,3 +72,60 @@ def soll_snapshot(con, raw_dir, day, trips, fetched, archive=True):
         col.archive_raw(fetched, 200, body, kind="soll", day=day.isoformat(), raw_dir=raw_dir)
     col.store_soll_page(con, body, day, fetched)
     con.commit()
+
+
+# ------------------------------------------------------------ Verkehrsmeldungen der AVG (ticker.py)
+
+def _de(epoch):
+    return dt.datetime.fromtimestamp(epoch, c.TZ).strftime("%d.%m.%Y %H:%M")
+
+
+def notice(nid, vf, vt, subject, text="", trains=(), show_from=None, show_to=None):
+    """trains: [(zugnr, von, "HH:MM", nach, "HH:MM")]. show_*: wann die Meldung auf der Seite steht."""
+    return dict(id=str(nid), vf=int(vf), vt=int(vt), subject=subject, text=text, trains=list(trains),
+                show_from=vf if show_from is None else show_from, show_to=vt if show_to is None else show_to)
+
+
+def ticker_list_html(notices):
+    blocks = "".join(
+        f"""<div class="ix_kvv_ticker_list" validFrom='{n["vf"]}' validTo='{n["vt"]}' ontop="0">
+ <span class="date">Von {_de(n["vf"])} Uhr bis {_de(n["vt"])} Uhr</span>
+ <h3 class="ticker_subject"> {n["subject"]} </h3><p>{n["text"][:60]}</p>
+ <p class="link"><a class="internal-link" href="/fahrplan/verkehrsmeldungen.html?tx_ixkvvticker_list%5Baction%5D=detail&amp;tx_ixkvvticker_list%5Bcontroller%5D=Ticker&amp;tx_ixkvvticker_list%5BdetailID%5D={n["id"]}">Detail</a></p>
+</div>""" for n in notices)
+    return (f'<html><body><nav>Menue</nav><div class="frame frame-type-ixkvvticker_list">{blocks}</div>'
+            f'<!--TYPO3SEARCH_end--><script nonce="x{len(notices)}"></script></body></html>').encode("utf-8")
+
+
+def ticker_detail_html(n):
+    trains = "".join(f"<p>{z} {a} ({ta} Uhr) – {b} ({tb} Uhr)</p>" for z, a, ta, b, tb in n["trains"])
+    return (f'<html><body><div class="frame frame-type-ixkvvticker_list"><div class="ix_kvv_ticker"><div class="ticker-detail">'
+            f'<span class="date">Von {_de(n["vf"])} Uhr bis {_de(n["vt"])} Uhr</span><h2>{n["subject"]}</h2>'
+            f'<p>{n["text"]}</p><p>&nbsp;</p>{trains}<p class="backlink"><a href="#">Zurück</a></p>'
+            f'</div></div></div><!--TYPO3SEARCH_end--></body></html>').encode("utf-8")
+
+
+def ticker_fetch(notices, clock):
+    """Fake-fetch fuer ticker.poll: zeigt die Meldungen, die zum Zeitpunkt clock[0] auf der Seite stehen."""
+    import ticker
+    def fetch(url):
+        vis = [n for n in notices if n["show_from"] <= clock[0] <= n["show_to"]]
+        if url == ticker.LIST_URL:
+            return 200, ticker_list_html(vis)
+        for n in vis:
+            if url == ticker.detail_url(n["id"]):
+                return 200, ticker_detail_html(n)
+        return 404, b"nicht gefunden"
+    return fetch
+
+
+def ticker_run(con, raw_dir, notices, t_start, t_end, step=900, state=None):
+    """Meldungsseite wie der Ticker-Dienst abrufen (Livepfad inkl. Archiv unter raw_dir/ticker)."""
+    import ticker
+    state = {} if state is None else state
+    clock = [int(t_start)]
+    fetch = ticker_fetch(notices, clock)
+    while clock[0] < t_end:
+        ticker.poll(con, state, now=clock[0], fetch=fetch, rdir=os.path.join(raw_dir, "ticker"), pause=0)
+        clock[0] += step
+    return state

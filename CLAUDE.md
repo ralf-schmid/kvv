@@ -12,16 +12,17 @@ Pünktlichkeitsmonitor für die Bahn in Jöhlingen (KVV-ID 7001531). Ziel: nachp
 - Betrieb: `docker compose up -d`; Daten liegen in `./data` (nicht committen)
 
 ## Architektur
-`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `web.py` + `web/dashboard.html` (Oberfläche) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
+`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `ticker.py` (Verkehrsmeldungen der AVG archivieren und Fahrten zuordnen) · `web.py` + `web/dashboard.html` (Oberfläche) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
 
 ## Regeln für Änderungen
 - Nur Python-Standardbibliothek (plus `tzdata`). Keine neuen Abhängigkeiten ohne Grund.
 - Zeiten sind intern Epoch-Sekunden; Anzeige und Tagesgrenzen immer `Europe/Berlin`.
 - Rohdaten (`data/raw`) sind unveränderlich. Nie nachträglich korrigieren.
 - Die Klassifikation (`classify` in `report.py`) ist die Grundlage von Beschwerden: Messlücken dürfen nie als Ausfall zählen. Jede Änderung an Kategorien oder Schwellen braucht einen Test in `tests/simulate.py` und Anpassung der Methodik im Bericht (und in `web/dashboard.html`). Jede Änderung an `classify`/`build` erhöht `CLASSIFY_VERSION`, sonst zeigt die Weboberfläche alte Ergebnisse.
-- Dashboard und Bericht müssen dieselben Zahlen liefern: Aggregation in `dashboard.html` (`agg`, `wilson`) spiegelt `agg_row`/`wilson` in `report.py`.
+- Dashboard und Bericht müssen dieselben Zahlen liefern: Aggregation in `dashboard.html` (`agg`, `wilson`, `avgAgg`, `avgLabel`) spiegelt `agg_row`/`wilson`/`avg_row`/`avg_label` in `report.py`.
+- AVG-Meldungen (`ticker.py`) annotieren nur, sie ändern nie die Einstufung einer Fahrt. Unbekannte Seitenstruktur ist ein Fehl-Abruf, nie „keine Meldung“. avg.info nicht öfter als alle 15 Min abfragen (Liste), Details nur bei Änderung bzw. stündlich.
 - Bericht benennt Grenzen offen (Prognose ≠ Ist). Keine Formulierungen, die mehr behaupten als die Daten belegen.
 - Keine personenbezogenen Daten speichern.
 - Der EFA-Endpunkt ist inoffiziell: nicht schneller als alle 30 s abfragen, User-Agent beibehalten.
 - Offen: genaues Ausfall-Flag des Systems (`realtimeTripStatus`). Nach dem ersten echten Ausfall `status_seen` prüfen und `_is_cancelled` in `common.py` samt Fixture/Test schärfen.
-- Aus der Cloud-Sandbox ist `kvv.de`/`projekte.kvv-efa.de` gesperrt: Livetests nur auf der NAS oder im Browser des Nutzers.
+- Aus der Cloud-Sandbox ist `kvv.de`/`projekte.kvv-efa.de` gesperrt: Livetests nur auf der NAS oder im Browser des Nutzers. `www.avg.info` ist erreichbar.
