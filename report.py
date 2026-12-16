@@ -419,8 +419,10 @@ def write_outputs(data, d0, d1, outdir):
     if av["ursachen"]:
         parts.append(tbl(["Ursache laut AVG", "Ausfälle"], [[k, v] for k, v in av["ursachen"].items()]))
     if av["gefahren_trotz"]:
-        parts.append(f"<p class='small'>{av['gefahren_trotz']} Fahrten standen in einer Ausfallmeldung der AVG, wurden in Jöhlingen aber bedient "
-                     "(Teilausfall auf einem anderen Abschnitt oder Meldung überholt). Sie zählen als gefahren.</p>")
+        one = av["gefahren_trotz"] == 1
+        parts.append(f"<p class='small'>{av['gefahren_trotz']} {'Fahrt stand' if one else 'Fahrten standen'} in einer Ausfallmeldung der AVG, "
+                     f"{'wurde' if one else 'wurden'} in Jöhlingen aber bedient "
+                     f"(Teilausfall auf einem anderen Abschnitt oder Meldung überholt). {'Sie zählt' if one else 'Sie zählen'} als gefahren.</p>")
     if data.get("avg_notices"):
         parts.append(tbl(["gültig von", "bis", "Meldung", "Ursache laut AVG", "erstmals erfasst"],
                          [[ts_str(n["vf"]), ts_str(n["vt"]), n["subject"], n["cause"], ts_str(n["first"])] for n in data["avg_notices"]]))

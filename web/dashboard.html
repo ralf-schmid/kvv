@@ -213,6 +213,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
 let EMBED = window.KVV_DATA || null;  // Export: Daten eingebettet; Veroeffentlichung: per KVV_SRC nachgeladen (init)
 const OUT = new Set(["Ausfall (gemeldet)", "verschwunden", "nie gelistet"]);
 const isUnclear = s => s.startsWith("unklar") || s === "ohne Echtzeit";
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;  // "1 Tag", "2 Tage"
 const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const DIR = {H: "Richtung Karlsruhe", R: "Richtung Bretten/Heilbronn"};
 const Z = 1.959964;
@@ -368,7 +369,7 @@ function renderKpis(rows) {
   const cov = days.length ? days.reduce((s, d) => s + d.coverage, 0) / days.length : null;
   const tiles = [
     ["Soll-Fahrten (Schiene)", a.n.toLocaleString("de-DE"), `${a.base.toLocaleString("de-DE")} gewertet, ${a.unclear} unklar`],
-    ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `95-%-KI ${fmtCi(a.canc_ci)} · ${a.canc} Ausfälle, davon ${a.reported} gemeldet`],
+    ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `95-%-KI ${fmtCi(a.canc_ci)} · ${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`],
     ["Gefahren mit ≥3 Min", fmt(a.ab3_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab3_ci)} · ${a.ab3} von ${a.driven}`],
     ["Gefahren mit ≥6 Min", fmt(a.ab6_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab6_ci)} · ${a.ab6} von ${a.driven}`],
     ["Ausfall oder ≥3 Min", fmt(a.prob_pct, 1, " %"), `95-%-KI ${fmtCi(a.prob_ci)} · ${a.prob} von ${a.base}`],
@@ -566,7 +567,7 @@ function renderLead(rows) {
 function renderDq() {
   const ds = DATA.days;
   const low = ds.filter(d => d.coverage != null && d.coverage < 95).length, noSoll = ds.filter(d => !d.has_soll).length;
-  $("dqNote").textContent = `${ds.length} Tage. ${low} Tage mit Messabdeckung unter 95 %, ${noSoll} Tage ohne Soll-Fahrplan` +
+  $("dqNote").textContent = `${pl(ds.length, "Tag", "Tage")}. ${pl(low, "Tag", "Tage")} mit Messabdeckung unter 95 %, ${pl(noSoll, "Tag", "Tage")} ohne Soll-Fahrplan` +
     (noSoll ? " (dort ist die Ausfallzahl eine Untergrenze)." : ".") + ` Stand ${DATA.meta.stand}, Klassifikation v${DATA.meta.version}.`;
   table($("tbDq"), ["Tag", "Fahrten", "Messabdeckung", "Soll-Fahrplan", "Status"],
     ds.map(d => [`${WD[wdOf(d.day)]} ${dayLabel(d.day)}`, d.n, fmt(d.coverage, 1, " %"), d.has_soll ? "ja" : "<b>fehlt</b>", d.final ? "endgültig" : "vorläufig"]), [1, 2]);
@@ -592,7 +593,7 @@ function renderTrips(rows) {
   const key = col ? col[1] : r => r.day + r.t;
   rs = rs.slice().sort((a, b) => { const x = key(a), y = key(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
   const shown = rs.slice(0, 500);
-  $("tripCount").textContent = `${rs.length} Fahrten` + (rs.length > 500 ? " (500 angezeigt, alle in der CSV)" : "");
+  $("tripCount").textContent = pl(rs.length, "Fahrt", "Fahrten") + (rs.length > 500 ? " (500 angezeigt, alle in der CSV)" : "");
   const off = DATA.meta.offsets;
   const head = COLS.map(c => c[0]).concat(off.map(o => "T-" + o), ["Hinweis"]);
   $("tbTrips").innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${i < COLS.length ? "sort" : ""} ${[7, 8].includes(i) || i >= COLS.length && i < head.length - 1 ? "num" : ""}" data-k="${esc(h)}">${esc(h)}${h === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>` +
@@ -628,10 +629,10 @@ function renderNotices() {
 /* ---------- Verkehrsmeldungen der AVG ---------- */
 function renderAvg(rows) {
   const a = avgAgg(rows), t = DATA.ticker || {n: 0, ok: 0};
-  $("avgNote").textContent = `Von ${a.ausfall} gemessenen Ausfällen ließ sich bei ${a.mit_meldung} eine Meldung der AVG zuordnen ` +
+  $("avgNote").textContent = `Von ${a.ausfall} gemessenen ${a.ausfall === 1 ? "Ausfall" : "Ausfällen"} ließ sich bei ${a.mit_meldung} eine Meldung der AVG zuordnen ` +
     `(${a.zug} über die Zugnummer, ${a.linie} nur über die Linie). Ohne Meldung, obwohl die Seite abgerufen wurde: ${a.ohne}. ` +
     `Meldungslage unbekannt: ${a.unbekannt}. Erst nach der Abfahrt gemeldet: ${a.nachher}, weniger als 1 Std. vorher: ${a.kurz}.` +
-    (a.gefahren_trotz ? ` ${a.gefahren_trotz} Fahrten standen in einer Ausfallmeldung, wurden in Jöhlingen aber bedient.` : "") +
+    (a.gefahren_trotz ? ` ${pl(a.gefahren_trotz, "Fahrt stand", "Fahrten standen")} in einer Ausfallmeldung, ${a.gefahren_trotz === 1 ? "wurde" : "wurden"} in Jöhlingen aber bedient.` : "") +
     ` Abrufe der Meldungsseite im Zeitraum: ${t.ok} von ${t.n} erfolgreich.`;
   table($("tbAvgCause"), ["Ursache laut AVG", "Ausfälle"], a.ursachen.map(([k, v]) => [esc(k), v]), [1]);
   const [from, to] = [DATA.meta.von, DATA.meta.bis];
@@ -646,7 +647,7 @@ function renderAll() {
   const rows = filtered();
   const m = DATA.meta, last = addDays(m.bis, -1);
   $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
-    `${rows.length} Fahrten in der Auswahl · Stand ${m.stand}` + (EMBED && !window.KVV_SRC ? " · Export" : "");
+    `${pl(rows.length, "Fahrt", "Fahrten")} in der Auswahl · Stand ${m.stand}` + (EMBED && !window.KVV_SRC ? " · Export" : "");
   renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
 }
 function rangeDates() {
