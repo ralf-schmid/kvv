@@ -138,7 +138,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
   <div class="grid2">
     <section class="card">
       <h2>Wann es hakt: Wochentag × Stunde</h2>
-      <p class="note">Anteil „Ausfall oder ≥3 Min“ je Abfahrtsstunde. Schraffiert = weniger als 5 gewertete Fahrten.</p>
+      <p class="note">Anteil „Ausfall oder ≥3 Min“ je Abfahrtsstunde, zusammengefasst über alle Wochen der Auswahl. Bei wenigen Fahrten je Feld ist der Wert unsicher (Anzahl und 95-%-KI im Tooltip). Schraffiert = nur unklare Fahrten.</p>
       <div class="chart" id="chHeat"></div>
       <div class="legend" id="lgHeat"></div>
     </section>
@@ -487,7 +487,7 @@ function renderHeat(rows) {
   const defs = el("defs", {}, s);
   const pat = el("pattern", {id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"}, defs);
   el("line", {x1: 0, y1: 0, x2: 0, y2: 6, stroke: css("--na"), "stroke-width": 2}, pat);
-  const rates = [...cells.values()].map(agg).filter(a => a.base >= 5).map(a => a.prob_pct);
+  const rates = [...cells.values()].map(agg).filter(a => a.base > 0).map(a => a.prob_pct);
   const max = niceMax(Math.max(10, ...rates));
   for (let wd = 0; wd < 7; wd++) {
     const t = el("text", {x: L - 6, y: T + wd * ch + ch / 2 + 3.5, "text-anchor": "end", class: "tick"}, s);
@@ -495,11 +495,11 @@ function renderHeat(rows) {
     for (let h = h0; h <= h1; h++) {
       const rs = cells.get(wd + "|" + h) || [];
       const a = agg(rs), x = L + (h - h0) * cw, yy = T + wd * ch;
-      const fill = !rs.length ? "transparent" : a.base < 5 ? "url(#hatch)" : rampColor(a.prob_pct / max);
+      const fill = !rs.length ? "transparent" : !a.base ? "url(#hatch)" : rampColor(a.prob_pct / max);
       const c = el("rect", {x: x + 1, y: yy + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 2, fill,
         stroke: rs.length ? "none" : css("--grid"), "stroke-width": 1}, s);
       if (rs.length) hit(c, () => `<b>${WD[wd]}, ${h}:00–${h}:59</b>` + row("gewertet", a.base) +
-        row("Ausfall oder ≥3 Min", a.prob) + row("Anteil", a.base >= 5 ? fmt(a.prob_pct, 1, " %") : "zu wenig Fahrten") +
+        row("Ausfall oder ≥3 Min", a.prob) + row("Anteil", a.base ? fmt(a.prob_pct, 1, " %") : "nur unklare Fahrten") +
         row("95-%-KI", fmtCi(a.prob_ci)) + row("davon Ausfall", a.canc));
     }
   }
@@ -509,7 +509,7 @@ function renderHeat(rows) {
   }
   const steps = (dark() ? RAMP_D : RAMP_L);
   $("lgHeat").innerHTML = `<span>0 %</span>` + steps.map(c => `<i style="background:${c};margin:0;width:18px;border-radius:0"></i>`).join("") +
-    `<span>${fmt(max, 0, " %")}</span><span><i style="background:repeating-linear-gradient(45deg,var(--na) 0 2px,transparent 2px 5px)"></i>unter 5 Fahrten</span>`;
+    `<span>${fmt(max, 0, " %")}</span><span><i style="background:repeating-linear-gradient(45deg,var(--na) 0 2px,transparent 2px 5px)"></i>nur unklare Fahrten</span>`;
 }
 
 /* ---------- Histogramm ---------- */
