@@ -52,3 +52,16 @@ services:
       - "${WEB_PORT_HOST:-8080}:8080"   # Host-Port per .env (WEB_PORT_HOST=8091); nur im Heimnetz, nicht ins Internet
     volumes:
       - ./data:/data
+  publish:
+    build: .
+    container_name: bahn-publish
+    restart: unless-stopped
+    command: ["python", "publish.py"]   # oeffentliche Fassung per FTPS hochladen (ralf-schmid.de/kvv)
+    healthcheck:
+      disable: true
+    volumes:
+      - ./data:/data
+    environment:
+      PUBLISH_SEC: "14400"              # alle 4 Std.
+      FTP_USER: "${KVV_FTP_USER:-}"     # Zugang in .env; ohne Zugang bleibt der Dienst untaetig
+      FTP_PASS: "${KVV_FTP_PASS:-}"

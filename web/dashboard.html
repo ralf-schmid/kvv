@@ -194,7 +194,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
 
 <script>
 "use strict";
-const EMBED = window.KVV_DATA || null;
+let EMBED = window.KVV_DATA || null;  // Export: Daten eingebettet; Veroeffentlichung: per KVV_SRC nachgeladen (init)
 const OUT = new Set(["Ausfall (gemeldet)", "verschwunden", "nie gelistet"]);
 const isUnclear = s => s.startsWith("unklar") || s === "ohne Echtzeit";
 const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -630,7 +630,7 @@ function renderAll() {
   const rows = filtered();
   const m = DATA.meta, last = addDays(m.bis, -1);
   $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
-    `${rows.length} Fahrten in der Auswahl · Stand ${m.stand}` + (EMBED ? " · Export" : "");
+    `${rows.length} Fahrten in der Auswahl · Stand ${m.stand}` + (EMBED && !window.KVV_SRC ? " · Export" : "");
   renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
 }
 function rangeDates() {
@@ -667,8 +667,17 @@ $("fState").onchange = $("fZug").oninput = () => renderTrips(filtered());
 $("btnCsv").onclick = downloadCsv;
 let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(() => DATA && renderAll(), 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DATA && renderAll());
-if (EMBED) { const n = (new Date(EMBED.meta.bis) - new Date(EMBED.meta.von)) / 864e5; if (n <= 28) $("fRange").value = n <= 7 ? "7" : "28"; }
-load();
+async function init() {
+  if (!EMBED && window.KVV_SRC) {  // oeffentliche Fassung (publish.py): Datensatz einmal laden, dann wie der Export filtern
+    $("sub").textContent = "Lade Daten …";
+    const r = await fetch(window.KVV_SRC, {cache: "no-cache"});
+    if (!r.ok) { $("sub").textContent = "Fehler beim Laden: HTTP " + r.status; return; }
+    EMBED = await r.json();
+  }
+  if (EMBED) { const n = (new Date(EMBED.meta.bis) - new Date(EMBED.meta.von)) / 864e5; if (n <= 28) $("fRange").value = n <= 7 ? "7" : "28"; }
+  load();
+}
+init();
 </script>
 </body>
 </html>

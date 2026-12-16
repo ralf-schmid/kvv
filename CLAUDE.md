@@ -12,7 +12,7 @@ Pünktlichkeitsmonitor für die Bahn in Jöhlingen (KVV-ID 7001531). Ziel: nachp
 - Betrieb: `docker compose up -d`; Daten liegen in `./data` (nicht committen)
 
 ## Architektur
-`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `ticker.py` (Verkehrsmeldungen der AVG archivieren und Fahrten zuordnen) · `web.py` + `web/dashboard.html` (Oberfläche) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
+`common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `ticker.py` (Verkehrsmeldungen der AVG archivieren und Fahrten zuordnen) · `web.py` + `web/dashboard.html` (Oberfläche) · `publish.py` (öffentliche Fassung per FTPS) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.
 
 ## Regeln für Änderungen
 - Nur Python-Standardbibliothek (plus `tzdata`). Keine neuen Abhängigkeiten ohne Grund.

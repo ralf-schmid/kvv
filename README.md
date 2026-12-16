@@ -74,6 +74,8 @@ docker compose logs ticker --tail 5                 # "Verkehrsmeldungen abgeruf
 - Datenqualität je Tag (Messabdeckung, Soll-Fahrplan vorhanden, vorläufig/endgültig), Hinweise des Betreibers
 - Liste aller Fahrten mit Prognoseverlauf T‑30…T‑2 und zugeordneter AVG-Meldung, sortier- und filterbar, CSV-Download der Auswahl
 
+**Öffentliche Fassung** (`publish.py`, Container `bahn-publish`): lädt alle 4 Std. per FTPS zwei Dateien hoch, `index.html` (das Dashboard, lädt die Daten nach) und `data.json` (derselbe Datensatz wie `/api/data`, ab Messbeginn, nur Fahrten bis 5 Min vor jetzt). Ziel ist ein Ordner, den der Webserver unter `/kvv/` ausliefert. Jede Datei geht erst als `*.tmp` hoch und wird dann umbenannt. Zugang in der `.env` (`KVV_FTP_USER=…`, `KVV_FTP_PASS='…'`, Passwort in einfachen Anführungszeichen, falls es `$` enthält); ohne Zugang bleibt der Dienst untätig. Einmal von Hand: `docker compose run --rm publish python publish.py --once`, nur lokal ansehen: `… python publish.py --out /data/public`.
+
 Für Weitergabe (Gemeinde, Ministerium) ohne Server: `docker compose run --rm web python web.py --export /data/reports/dashboard.html --from 2026-12-16 --to 2027-01-13` erzeugt eine einzelne HTML-Datei mit eingebetteten Daten.
 
 ## Nachrechnung (Replay)
@@ -114,6 +116,8 @@ docker compose run --rm reporter python report.py --from 2026-12-16 --to 2026-12
 | `TICKER_LIST_SEC` | `900` | Abruf der AVG-Meldungsliste |
 | `TICKER_DETAIL_REFRESH_SEC` / `TICKER_DETAIL_REFRESH_LONG_SEC` | `3600` / `86400` | Detailseite erneut laden: Meldungen bis 30 Std. Gültigkeit / länger (Bauphasen) |
 | `AVG_TICKER_URL` | `https://www.avg.info/fahrplan/verkehrsmeldungen.html` | Meldungsseite |
+| `PUBLISH_SEC` | `14400` | Öffentliche Fassung hochladen (4 Std.) |
+| `FTP_HOST` / `FTP_PORT` | `ftpserver.capps.dtcloud.de` / `2221` | FTPS-Ziel der öffentlichen Fassung (`FTP_USER`, `FTP_PASS` aus `.env`) |
 | `REPORT_MAIL` | `0` | `1` = Bericht per SMTP versenden (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_TO`) |
 
 **Schulferien:** Datei `data/ferien.txt` mit Zeilen `2026-12-23..2027-01-08  # Weihnachtsferien`. Daraus entsteht die Auswertung „nur Schultage“.
@@ -132,6 +136,7 @@ python3 -m unittest discover -s tests -v
 - `tests/test_run_reports.py`: Wochenplanung und Nachholen eines verpassten Berichts.
 - `tests/test_pipeline.py`: Lücke über Mitternacht/Wochengrenze, Tagespartitionen == Gesamtzeitraum, Replay (identisch, manipulierte DB, fehlende Rohdaten), Wilson-Referenzwerte.
 - `tests/test_web.py`: API, Fehlerfälle, sicheres Einbetten im Export.
+- `tests/test_publish.py`: öffentliche Fassung (nur abgefahrene Fahrten, Seite lädt Daten nach, Upload atomar per `.tmp` + Umbenennen).
 - `tests/test_ticker.py`: Parser gegen echte AVG-Seiten vom 16.12.2026 (`tests/fixtures/avg_*.html`), Ursachen-Stichwörter, Abrufpolitik, Zuordnung (Zug, Linie, keine, keine Daten, Meldung nach Abfahrt), Meldung ändert nie die Einstufung, Replay inkl. Vorlauf über Tagesgrenzen, Migration alter DBs.
 - `tests/synth.py`: synthetische EFA-Antworten und AVG-Seiten über den echten Ingest-Pfad (Rohdaten → DB).
 
