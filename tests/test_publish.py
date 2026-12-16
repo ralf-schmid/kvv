@@ -79,6 +79,26 @@ class Publish(unittest.TestCase):
         self.assertEqual(got["1"]["state"], "gefahren")
         self.assertEqual(got["2"]["state"], "Ausfall (gemeldet)")
 
+    def test_messbeginn_blendet_angebrochenen_starttag_aus(self):
+        start = (D1 + dt.timedelta(days=1)).isoformat()
+        c.MESSBEGINN = start
+        try:
+            d = json.loads(self.build()[1])
+        finally:
+            c.MESSBEGINN = ""
+        self.assertEqual(d["meta"]["von"], start)
+        self.assertEqual(d["trips"], [])  # alle Testfahrten liegen am Tag davor
+
+    def test_kein_upload_wenn_collector_steht(self):
+        con = c.connect(web.DB)
+        try:
+            publish.check_fresh(con, now=at(10, 10))  # letzter Abruf kurz vor 10:00
+            with self.assertRaises(RuntimeError) as e:
+                publish.check_fresh(con, now=at(11, 0))
+        finally:
+            con.close()
+        self.assertIn("nicht veroeffentlicht", str(e.exception))
+
     def test_nur_abgefahrene_fahrten(self):
         con = c.connect(web.DB)
         try:  # "jetzt" = 07:30 am Messtag: Fahrt um 07:40 darf noch nicht drin sein

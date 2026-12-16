@@ -16,6 +16,8 @@ USER_AGENT = os.environ.get(
 )
 # motType: 0 Zug, 1 S-Bahn, 2 U-Bahn, 3 Stadtbahn, 4 Tram, 13 Zug Nahverkehr,
 # 14-16 Fernverkehr, 17 SEV (Schienenersatzverkehr). Busse (5,6,7) bleiben draussen.
+# Erster voll gemessener Tag (JJJJ-MM-TT); frueher liegende Tage zeigen Dashboard und Veroeffentlichung nicht
+MESSBEGINN = os.environ.get("MESSBEGINN", "")
 RAIL_MOT = set(os.environ.get("RAIL_MOT", "0,1,2,3,4,13,14,15,16,17").split(","))
 
 DB_PATH = os.path.join(DATA_DIR, "bahn.sqlite")

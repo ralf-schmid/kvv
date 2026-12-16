@@ -31,6 +31,7 @@ USER = os.environ.get("FTP_USER", "")
 PASS = os.environ.get("FTP_PASS", "")
 EVERY = int(os.environ.get("PUBLISH_SEC", str(4 * 3600)))
 RETRY = 900  # nach Fehlschlag frueher erneut versuchen
+STALE_SEC = 1800  # so lange ohne erfolgreichen Abruf: Collector gilt als ausgefallen
 SRC = "data.json"
 
 
@@ -85,9 +86,21 @@ def upload(files, connect=None):
             ftp.close()
 
 
+def check_fresh(con, now=None):
+    """Nicht veroeffentlichen, wenn der Collector steht. Die Seite altert dann sichtbar,
+    und der Frische-Alarm (Last-Modified von data.json) deckt die ganze Kette ab."""
+    now = int(time.time()) if now is None else now
+    last = con.execute("SELECT MAX(ts) FROM polls WHERE ok=1").fetchone()[0]
+    if last is None or now - last > STALE_SEC:
+        seit = "nie" if last is None else dt.datetime.fromtimestamp(last, c.TZ).strftime("%d.%m.%Y %H:%M")
+        raise RuntimeError(f"letzter erfolgreicher Abruf: {seit}, nicht veroeffentlicht")
+
+
 def once(out=None):
     con = c.connect(web.DB)
     try:
+        if not out:
+            check_fresh(con)
         page, data = build(con)
     finally:
         con.close()

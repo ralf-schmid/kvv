@@ -52,6 +52,8 @@ services:
       - "${WEB_PORT_HOST:-8080}:8080"   # Host-Port per .env (WEB_PORT_HOST=8091); nur im Heimnetz, nicht ins Internet
     volumes:
       - ./data:/data
+    environment:
+      MESSBEGINN: "2026-12-16"          # erster voller Messtag (Start 15.12. abends); Rohdaten bleiben vollstaendig
   publish:
     build: .
     container_name: bahn-publish
@@ -63,5 +65,6 @@ services:
       - ./data:/data
     environment:
       PUBLISH_SEC: "14400"              # alle 4 Std.
+      MESSBEGINN: "2026-12-16"          # wie bei web
       FTP_USER: "${KVV_FTP_USER:-}"     # Zugang in .env; ohne Zugang bleibt der Dienst untaetig
       FTP_PASS: "${KVV_FTP_PASS:-}"
