@@ -15,12 +15,13 @@ import os
 import smtplib
 import statistics
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from email.message import EmailMessage
 
 import common as c
+import ticker
 
-CLASSIFY_VERSION = 2   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu
+CLASSIFY_VERSION = 3   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (3: AVG-Meldungen)
 MARGIN_SEC = 3 * 3600  # Polls vor/nach dem Zeitraum fuer die Lueckenpruefung an den Raendern
 Z95 = 1.959964         # 95-%-Konfidenzniveau
 GAP_SEC = 150          # Abstand zwischen zwei erfolgreichen Abrufen, ab dem eine Messluecke gilt
@@ -33,6 +34,7 @@ WINDOWS = [  # (Label, von_min, bis_min) in Minuten seit Mitternacht
     ("18:30-24:00 Abend", 18 * 60 + 30, 24 * 60),
 ]
 WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+CANC = ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")
 
 
 def window_of(epoch):
@@ -153,7 +155,7 @@ def classify(trip, obs, gaps):
 def agg_row(rows):
     n = len(rows)
     driven = [x for x in rows if x["state"] == "gefahren"]
-    canc = [x for x in rows if x["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
+    canc = [x for x in rows if x["state"] in CANC]
     unclear = [x for x in rows if x["state"].startswith("unklar") or x["state"] == "ohne Echtzeit"]
     reported = sum(1 for x in canc if x["state"] == "Ausfall (gemeldet)")
     base = n - len(unclear)
@@ -170,6 +172,34 @@ def agg_row(rows):
         avg=(statistics.mean(d) if d else None), p90=percentile(d, 0.9), max=(max(d) if d else None),
         problem_pct=pct(len(canc) + late3, base), problem_ci=wilson(len(canc) + late3, base),
     )
+
+
+def avg_row(rows):
+    """Gemessene Ausfaelle gegen die Verkehrsmeldungen der AVG (Spiegel: avgAgg in dashboard.html)."""
+    canc = [x for x in rows if x["state"] in CANC]
+    lv = lambda x: (x.get("avg") or {}).get("level")
+    hit = [x for x in canc if lv(x) in ("Zug", "Linie")]
+    return dict(
+        ausfall=len(canc), mit_meldung=len(hit), zug=sum(1 for x in hit if lv(x) == "Zug"),
+        linie=sum(1 for x in hit if lv(x) == "Linie"), ohne=sum(1 for x in canc if lv(x) == "keine"),
+        unbekannt=sum(1 for x in canc if lv(x) == "keine Daten"),
+        nachher=sum(1 for x in hit if x["avg"]["lead_min"] < 0),
+        kurz=sum(1 for x in hit if 0 <= x["avg"]["lead_min"] < 60),
+        ursachen=dict(Counter(x["avg"]["cause"] for x in hit).most_common()),
+        gefahren_trotz=sum(1 for x in rows if x["state"] == "gefahren" and lv(x) == "Zug"),
+    )
+
+
+def avg_label(a):
+    """Kurztext einer Zuordnung fuer Tabellen (gleich im Dashboard)."""
+    if not a or a.get("level") == "keine Daten":
+        return "Meldungslage unbekannt"
+    if a["level"] == "keine":
+        return "keine Meldung"
+    lead = a["lead_min"]
+    dur = lambda m: f"{round(m / 60)} Std." if m >= 120 else f"{m} Min"
+    when = (f"{'≥' if a.get('lead_ge') else ''}{dur(lead)} vorher" if lead >= 0 else f"{dur(-lead)} nach Abfahrt")
+    return f"{a['cause']} · {'Zugnummer' if a['level'] == 'Zug' else 'nur Linie'} · {when}"
 
 
 def fmt(v, nd=1, suffix=""):
@@ -282,14 +312,19 @@ def build(con, d0, d1, school_only=False, now=None):
         r["window"] = window_of(r["soll"])
         r["richtung"] = c.richtung_label(r["dirc"])
         r["linie"] = (r["line"] or "").replace(" ", "")
+    ticker.annotate(con, res, t0, t1)
     if school_only:
         res = [r for r in res if r["school"]]
     notices = con.execute(
         "SELECT subject,subtitle,first_seen,last_seen FROM notices WHERE last_seen>=? AND first_seen<? ORDER BY first_seen",
         (t0, t1)).fetchall()
     statuses = con.execute("SELECT status,n,example FROM status_seen ORDER BY n DESC").fetchall()
+    lines = sorted({r["linie"] for r in res if r["linie"]})
+    avg_notices = ticker.notices_for(con, t0, t1, lines)
+    tp = con.execute("SELECT COUNT(*), SUM(ok) FROM ticker_polls WHERE kind='list' AND ts>=? AND ts<?", (t0, t1)).fetchone()
     return dict(t0=t0, t1=t1, res=res, gaps=gaps, coverage=coverage, polls=polls, notices=notices, statuses=statuses, ferien=ferien,
-                merged=merged, no_soll_days=no_soll_days)
+                merged=merged, no_soll_days=no_soll_days, avg_notices=avg_notices,
+                ticker_polls=dict(n=tp[0] or 0, ok=tp[1] or 0))
 
 
 def write_outputs(data, d0, d1, outdir):
@@ -302,13 +337,15 @@ def write_outputs(data, d0, d1, outdir):
         w = csv.writer(f, delimiter=";")
         w.writerow(["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis",
                     "Verspaetung_Min", "Ausfall_Vorlauf_Min", "Prognose_T-30", "T-15", "T-10", "T-5", "T-2",
-                    "Schultag", "Hinweis"])
+                    "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min"])
         for r in res:
             w.writerow([r["day"].isoformat(), WD[r["day"].weekday()], dt.datetime.fromtimestamp(r["soll"], c.TZ).strftime("%H:%M"),
                         r["linie"], r["train_num"], r["richtung"], r["direction"], r["state"],
                         "" if r["final_delay"] is None else r["final_delay"],
                         "" if r["cancel_lead_min"] is None else str(r["cancel_lead_min"]).replace(".", ","),
-                        *[r["esc"].get(o, "") for o in OFFSETS], "ja" if r["school"] else "nein", r["note"]])
+                        *[r["esc"].get(o, "") for o in OFFSETS], "ja" if r["school"] else "nein", r["note"],
+                        r["avg"].get("id", ""), r["avg"]["level"], r["avg"].get("cause", ""),
+                        "" if "lead_min" not in r["avg"] else ("≥" if r["avg"]["lead_ge"] else "") + str(r["avg"]["lead_min"])])
     # Aggregationen
     def groups_by(keyfn, rows=res, order=None):
         g = defaultdict(list)
@@ -361,19 +398,37 @@ def write_outputs(data, d0, d1, outdir):
     # Ausfaelle
     bad = [r for r in res if r["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
     parts.append("<h2>6. Ausfälle im Detail</h2>")
-    parts.append(tbl(["Datum", "Soll", "Linie", "Richtung", "Ziel", "Erkennung", "Meldung vor Abfahrt", "Schultag"],
-                     [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["richtung"], r["direction"],
+    parts.append(tbl(["Datum", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Erkennung", "Ausfallmeldung vor Abfahrt",
+                      "Verkehrsmeldung der AVG", "Schultag"],
+                     [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["train_num"] or "", r["richtung"], r["direction"],
                        r["state"], ("–" if r["cancel_lead_min"] is None else f"{fmt(r['cancel_lead_min'],0)} Min"),
-                       "ja" if r["school"] else "nein"] for r in bad]) if bad else "<p>Keine.</p>")
+                       avg_label(r["avg"]), "ja" if r["school"] else "nein"] for r in bad]) if bad else "<p>Keine.</p>")
     # Top Verspaetungen
     top = sorted([r for r in res if r["state"] == "gefahren" and r["final_delay"]], key=lambda r: -r["final_delay"])[:20]
     parts.append("<h2>7. Die 20 größten Verspätungen</h2>" + tbl(
         ["Datum", "Soll", "Linie", "Richtung", "Verspätung", "Schultag"],
         [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["richtung"], f"{r['final_delay']} Min",
           "ja" if r["school"] else "nein"] for r in top]))
+    # Verkehrsmeldungen der AVG
+    av = avg_row(res)
+    parts.append("<h2>8. Verkehrsmeldungen der AVG</h2>")
+    parts.append(f"<p>Von <b>{av['ausfall']}</b> gemessenen Ausfällen ließ sich bei <b>{av['mit_meldung']}</b> eine Verkehrsmeldung der AVG zuordnen "
+                 f"({av['zug']} über die Zugnummer, {av['linie']} nur über die Linie). Bei <b>{av['ohne']}</b> Ausfällen gab es keine Meldung, obwohl die Meldungsseite "
+                 f"in der Stunde um die Abfahrt abgerufen wurde. Bei {av['unbekannt']} ist die Meldungslage unbekannt (Seite nicht abgerufen, z. B. vor Beginn der Archivierung). "
+                 f"{av['nachher']} Meldungen erschienen erst nach der Abfahrt, {av['kurz']} weniger als eine Stunde vorher.</p>")
+    if av["ursachen"]:
+        parts.append(tbl(["Ursache laut AVG", "Ausfälle"], [[k, v] for k, v in av["ursachen"].items()]))
+    if av["gefahren_trotz"]:
+        parts.append(f"<p class='small'>{av['gefahren_trotz']} Fahrten standen in einer Ausfallmeldung der AVG, wurden in Jöhlingen aber bedient "
+                     "(Teilausfall auf einem anderen Abschnitt oder Meldung überholt). Sie zählen als gefahren.</p>")
+    if data.get("avg_notices"):
+        parts.append(tbl(["gültig von", "bis", "Meldung", "Ursache laut AVG", "erstmals erfasst"],
+                         [[ts_str(n["vf"]), ts_str(n["vt"]), n["subject"], n["cause"], ts_str(n["first"])] for n in data["avg_notices"]]))
     # Betriebliche Hinweise
+    sec = 8
     if data["notices"]:
-        parts.append("<h2>8. Betriebliche Hinweise des Betreibers im Zeitraum</h2><p>Baustellen und angekündigte Einschränkungen sind kein Messfehler, aber für die Einordnung wichtig.</p>")
+        sec += 1
+        parts.append(f"<h2>{sec}. Hinweise in der Fahrplanauskunft</h2><p>Baustellen und angekündigte Einschränkungen sind kein Messfehler, aber für die Einordnung wichtig.</p>")
         seen = set()
         rows = []
         for subj, sub, f, l in data["notices"]:
@@ -383,7 +438,9 @@ def write_outputs(data, d0, d1, outdir):
             rows.append([subj or "", sub or "", ts_str(f), ts_str(l)])
         parts.append(tbl(["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], rows))
     # Messluecken
-    parts.append("<h2>9. Datenqualität</h2>")
+    parts.append(f"<h2>{sec + 1}. Datenqualität</h2>")
+    tp = data.get("ticker_polls") or dict(n=0, ok=0)
+    parts.append(f"<p>Verkehrsmeldungen der AVG: {tp['ok']} von {tp['n']} Abrufen der Meldungsseite erfolgreich (Ziel: alle 15 Minuten).</p>")
     rp = data.get("replay")
     if rp:
         if rp["ok"]:
@@ -409,6 +466,7 @@ def write_outputs(data, d0, d1, outdir):
                  "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt als ausgefallen. <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung, obwohl der Abruf in den 15 Minuten vor der prognostizierten Abfahrt lückenlos lief. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt; die Spalte „davon gemeldet“ zeigt die vom System bestätigten Ausfälle getrennt.</li>"
                  "<li>Maßgeblich ist der letzte Stand vor der Abfahrt: Nimmt das System eine Ausfallmeldung zurück und die Fahrt findet statt, zählt sie als gefahren. Der Meldevorlauf eines Ausfalls zählt ab der Meldung, die bis zur Abfahrt bestehen blieb.</li>"
                  "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
+                 "<li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Minuten archiviert und den Fahrten über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Die Meldung ändert nie die Einstufung einer Fahrt. Die <b>Ursache</b> ist die Angabe der AVG, per Stichwort in Gruppen eingeteilt; der Originaltext liegt vor. Eine Meldung zu einer Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Der Vorlauf zählt ab dem ersten Abruf, der die Meldung enthielt (bis zu 15 Min später als veröffentlicht); „≥“ heißt, die Meldung bestand schon vor Beginn der Archivierung.</li>"
                  "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
     if data["statuses"]:

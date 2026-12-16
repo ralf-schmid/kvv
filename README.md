@@ -2,7 +2,7 @@
 
 Erfasst lückenlos, welche Bahn in **Jöhlingen** (KVV-Haltestellen-ID `7001531`) verspätet ist oder ausfällt, in beide Richtungen (Karlsruhe / Bretten–Heilbronn), und erzeugt daraus einen Wochenbericht mit nachprüfbaren Zahlen für AVG, Gemeinde, Landkreis und Verkehrsministerium.
 
-Läuft als zwei kleine Docker-Container (nur Python-Standardbibliothek, keine externen Abhängigkeiten außer `tzdata`) auf der UGREEN/TrueNAS.
+Läuft als vier kleine Docker-Container (nur Python-Standardbibliothek, keine externen Abhängigkeiten außer `tzdata`) auf der UGREEN/TrueNAS.
 
 ## Wie es funktioniert
 
@@ -17,6 +17,12 @@ collector.py ──► data/raw/YYYY-MM-DD.jsonl.gz   (Rohantwort jedes Abrufs =
 report.py ──► data/reports/bericht_*.html + fahrten_*.csv + summary_*.json
 run_reports.py: Montag 05:00 für die Vorwoche (Mo–So), mit Nachrechnung aus Rohdaten (replay.py)
 web.py ──► http://<nas>:8080/  Fahrten, Verspätungen, Ausfälle interaktiv (gold.py: je Tag klassifiziert)
+
+AVG-Verkehrsmeldungen (avg.info/fahrplan/verkehrsmeldungen.html)
+      │  Liste alle 15 Min, Detailseite bei neuer/geänderter Meldung, kurze Meldungen stündlich
+      ▼
+ticker.py ──► data/raw/ticker/YYYY-MM-DD.jsonl.gz (jede Seite unverändert)
+          ──► data/bahn.sqlite (ticker_polls, avg_notices, avg_notice_trains)
 ```
 
 **Ergebnis pro Fahrt** (`classify` in `report.py`):
@@ -32,6 +38,17 @@ web.py ──► http://<nas>:8080/  Fahrten, Verspätungen, Ausfälle interakti
 
 Findet der Bericht eine Soll-Fahrt nicht unter ihrer Zugnummer in der Echtzeit, ordnet er sie eindeutig über Soll-Zeit, Linie und Richtung zu (Schutz vor falschem `nie gelistet`). Tage ohne Soll-Fahrplan weist der Bericht unter „Datenqualität“ aus.
 
+**Verkehrsmeldungen der AVG** (`ticker.py`): Die AVG nennt auf ihrer Meldungsseite bei Ausfällen oft die Ursache („wegen Engpässen beim Fahrpersonal der AVG“) und die betroffenen Zugnummern. Abgelaufene Meldungen löscht die Seite, darum archiviert der Dienst `bahn-ticker` sie fortlaufend. Der Bericht ordnet jeder Fahrt eine Meldung zu:
+
+| Bezug | Regel |
+|---|---|
+| `Zug` | Zugnummer steht in der Zugliste der Meldung, Abfahrt im Gültigkeitszeitraum ±3 Std. |
+| `Linie` | Linie im Betreff/Text, Meldung höchstens 30 Std. gültig und ohne eigene Zugliste (Störung des Tages, keine Bauphase) |
+| `keine` | keine passende Meldung, obwohl die Seite in der Stunde um die Abfahrt abgerufen wurde |
+| `keine Daten` | Seite nicht abgerufen (z. B. vor Beginn der Archivierung): Meldungslage unbekannt |
+
+Die Meldung ändert nie die Einstufung der Fahrt; sie liefert nur die **Ursache laut AVG** (per Stichwort gruppiert: Personal, Fahrzeug, Streik, extern, Infrastruktur/Bau, ohne Angabe) und den **Vorlauf** ab dem ersten Abruf, der sie enthielt. Damit lässt sich trennen, was die AVG selbst verursacht, und zeigen, welche Ausfälle gar nicht angekündigt waren.
+
 Zusätzlich je Fahrt die Prognose-Entwicklung bei T‑30/‑15/‑10/‑5/‑2 Min. Daraus entstehen die Kennzahlen „Verspätung wuchs kurz vor Abfahrt“ und „Ausfall wurde nur X Min vorher gemeldet“.
 
 ## Inbetriebnahme (UGREEN / TrueNAS)
@@ -42,9 +59,10 @@ docker compose build
 docker compose run --rm collector python probe.py   # Livetest: zeigt geparste Fahrten + Status-Werte
 docker compose up -d
 docker compose ps                                   # collector muss "healthy" werden
+docker compose logs ticker --tail 5                 # "Verkehrsmeldungen abgerufen, N Detailseiten"
 ```
 
-`./data` am besten auf ein eigenes ZFS-Dataset legen (Snapshots, Quota). Platzbedarf grob 3–10 MB/Tag für die Rohdaten (komprimiert), also 1–4 GB pro Jahr. Sie werden nach 730 Tagen gelöscht (`RAW_KEEP_DAYS`, `0` = nie).
+`./data` am besten auf ein eigenes ZFS-Dataset legen (Snapshots, Quota). Platzbedarf grob 3–10 MB/Tag für die Rohdaten (komprimiert), also 1–4 GB pro Jahr, dazu rund 2 MB/Tag (0,7 GB/Jahr) für die Verkehrsmeldungen. Sie werden nach 730 Tagen gelöscht (`RAW_KEEP_DAYS`, `0` = nie).
 
 ## Weboberfläche
 
@@ -52,14 +70,15 @@ docker compose ps                                   # collector muss "healthy" w
 
 - Kennzahlen mit 95-%-Konfidenzintervall (Wilson), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
 - Probleme je Tag (gestapelt: 3–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
+- Ausfälle gegen Verkehrsmeldungen der AVG: Anteil mit Meldung, Ursache laut AVG, Ausfälle ohne Meldung, Liste der Meldungen zu den eigenen Linien
 - Datenqualität je Tag (Messabdeckung, Soll-Fahrplan vorhanden, vorläufig/endgültig), Hinweise des Betreibers
-- Liste aller Fahrten mit Prognoseverlauf T‑30…T‑2, sortier- und filterbar, CSV-Download der Auswahl
+- Liste aller Fahrten mit Prognoseverlauf T‑30…T‑2 und zugeordneter AVG-Meldung, sortier- und filterbar, CSV-Download der Auswahl
 
 Für Weitergabe (Gemeinde, Ministerium) ohne Server: `docker compose run --rm web python web.py --export /data/reports/dashboard.html --from 2026-12-16 --to 2027-01-13` erzeugt eine einzelne HTML-Datei mit eingebetteten Daten.
 
 ## Nachrechnung (Replay)
 
-`python replay.py --from … --to …` baut die Datenbank aus den Rohdaten über denselben Code-Pfad neu auf und vergleicht jede Fahrt und jede Messlücke. Der Wochenbericht macht das automatisch (`--verify`) und nennt das Ergebnis unter „Datenqualität“; bei Abweichung wird keine Mail verschickt. Soll-Fahrpläne werden seit dieser Version ebenfalls als Rohdaten archiviert; für ältere Tage übernimmt das Replay sie aus der DB und sagt das.
+`python replay.py --from … --to …` baut die Datenbank aus den Rohdaten über denselben Code-Pfad neu auf und vergleicht jede Fahrt und jede Messlücke. Der Wochenbericht macht das automatisch (`--verify`) und nennt das Ergebnis unter „Datenqualität“; bei Abweichung wird keine Mail verschickt. Soll-Fahrpläne werden seit dieser Version ebenfalls als Rohdaten archiviert; für ältere Tage übernimmt das Replay sie aus der DB und sagt das. Die Verkehrsmeldungen spielt das Replay immer ab der ersten Ticker-Datei ein, weil Meldungen oft wochenlang gelten und der Vorlauf am ersten Abruf hängt; unveränderte Seiten werden dabei nur einmal geparst.
 
 ## Sicherung und Wiederherstellung
 
@@ -92,6 +111,9 @@ docker compose run --rm reporter python report.py --from 2026-12-16 --to 2026-12
 | `RAIL_MOT` | `0,1,2,3,4,13,14,15,16,17` | Verkehrsmittel-Typen, die gewertet werden (Busse bleiben draußen) |
 | `BASE_URL` | `https://projekte.kvv-efa.de/sl3-alone/XSLT_DM_REQUEST` | EFA-Endpunkt |
 | `REPORT_DOW` / `REPORT_HOUR` | `0` / `5` | Berichtstermin (Montag 05:00) |
+| `TICKER_LIST_SEC` | `900` | Abruf der AVG-Meldungsliste |
+| `TICKER_DETAIL_REFRESH_SEC` / `TICKER_DETAIL_REFRESH_LONG_SEC` | `3600` / `86400` | Detailseite erneut laden: Meldungen bis 30 Std. Gültigkeit / länger (Bauphasen) |
+| `AVG_TICKER_URL` | `https://www.avg.info/fahrplan/verkehrsmeldungen.html` | Meldungsseite |
 | `REPORT_MAIL` | `0` | `1` = Bericht per SMTP versenden (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `MAIL_TO`) |
 
 **Schulferien:** Datei `data/ferien.txt` mit Zeilen `2026-12-23..2027-01-08  # Weihnachtsferien`. Daraus entsteht die Auswertung „nur Schultage“.
@@ -110,7 +132,8 @@ python3 -m unittest discover -s tests -v
 - `tests/test_run_reports.py`: Wochenplanung und Nachholen eines verpassten Berichts.
 - `tests/test_pipeline.py`: Lücke über Mitternacht/Wochengrenze, Tagespartitionen == Gesamtzeitraum, Replay (identisch, manipulierte DB, fehlende Rohdaten), Wilson-Referenzwerte.
 - `tests/test_web.py`: API, Fehlerfälle, sicheres Einbetten im Export.
-- `tests/synth.py`: synthetische EFA-Antworten über den echten Ingest-Pfad (Rohdaten → DB).
+- `tests/test_ticker.py`: Parser gegen echte AVG-Seiten vom 16.12.2026 (`tests/fixtures/avg_*.html`), Ursachen-Stichwörter, Abrufpolitik, Zuordnung (Zug, Linie, keine, keine Daten, Meldung nach Abfahrt), Meldung ändert nie die Einstufung, Replay inkl. Vorlauf über Tagesgrenzen, Migration alter DBs.
+- `tests/synth.py`: synthetische EFA-Antworten und AVG-Seiten über den echten Ingest-Pfad (Rohdaten → DB).
 
 ## Bekannte Grenzen
 
@@ -118,5 +141,6 @@ python3 -m unittest discover -s tests -v
 - Der EFA-Endpunkt ist inoffiziell und kann sich ändern. Stabile Alternative: EFA-JSON/TRIAS von MobiData BW (Zugang prüfen).
 - Wie das System einen Ausfall kennzeichnet (`realtimeTripStatus`), war am Entwicklungstag nicht live zu beobachten. Die Erkennung ist breit angelegt (`CANCEL` im Status, `delay=-9999`, Attribute); unbekannte Status-Werte werden in `status_seen` gezählt und im Bericht aufgelistet. **Nach dem ersten Ausfall prüfen, was dort steht.**
 - Jöhlingen West wird bewusst nicht erfasst (rund 500 m entfernt, gerade Strecke).
+- Die AVG-Meldungsseite ist HTML ohne Schnittstelle. Baut die AVG sie um, protokolliert `ticker_polls` Fehl-Abrufe („Seitenstruktur unbekannt“) statt leerer Listen, und der Bericht nennt die Abrufquote unter „Datenqualität“. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt meinen; solche Fahrten bleiben `gefahren` und werden gesondert gezählt.
 
 Siehe auch `docs/DESIGN.md` (Entscheidungen, Schwächen, Roadmap) und `CLAUDE.md`.

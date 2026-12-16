@@ -50,7 +50,7 @@ button:hover{background:var(--wash)}
 .grid2{display:grid;grid-template-columns:1fr;gap:14px}
 .grid2 .card{margin-bottom:0}
 .grid2{margin-bottom:14px}
-@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}}
+@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}.grid2.avg2{grid-template-columns:minmax(220px,1fr) 2.4fr}}
 .chart{width:100%;position:relative}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin:4px 0 6px}
@@ -149,6 +149,15 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
   </div>
 
   <section class="card">
+    <h2>Ausfälle und Verkehrsmeldungen der AVG</h2>
+    <p class="note" id="avgNote"></p>
+    <div class="grid2 avg2">
+      <div class="scroll" id="tbAvgCause"></div>
+      <div class="scroll" id="tbAvgNotices" style="max-height:300px"></div>
+    </div>
+  </section>
+
+  <section class="card">
     <h2>Alle Fahrten</h2>
     <div class="toolbar">
       <select id="fState" aria-label="Ergebnis">
@@ -176,6 +185,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
       <li><b>Ausfall</b> umfasst: vom System gemeldet (letzter Stand vor Abfahrt), <b>verschwunden</b> (mehr als 2 Min vor der Prognose ohne Meldung aus der Liste, Abruf lief lückenlos) und <b>nie gelistet</b> (nur im Soll-Fahrplan). Die beiden letzten sind sehr wahrscheinlich, aber nicht bestätigt; „davon gemeldet“ zeigt die bestätigten.</li>
       <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
       <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer.</li>
+      <li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Min archiviert und über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Sie ändern nie die Einstufung einer Fahrt. Die Ursache ist die Angabe der AVG, per Stichwort gruppiert. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Vorlauf ab dem ersten Abruf mit der Meldung; „≥“ = Meldung bestand schon vor Beginn der Archivierung.</li>
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
     </ul>
   </section>
@@ -220,6 +230,26 @@ function agg(rows) {
     ab6_pct: pct(ab6, driven.length), ab6_ci: wilson(ab6, driven.length),
     prob: canc.length + ab3, prob_pct: pct(canc.length + ab3, base), prob_ci: wilson(canc.length + ab3, base),
     avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null};
+}
+function avgAgg(rows) {  // Spiegel von avg_row in report.py
+  const lv = r => (r.avg || {}).level;
+  const canc = rows.filter(r => OUT.has(r.state));
+  const hit = canc.filter(r => lv(r) === "Zug" || lv(r) === "Linie");
+  const ursachen = new Map();
+  for (const r of hit) ursachen.set(r.avg.cause, (ursachen.get(r.avg.cause) || 0) + 1);
+  return {ausfall: canc.length, mit_meldung: hit.length, zug: hit.filter(r => lv(r) === "Zug").length,
+    linie: hit.filter(r => lv(r) === "Linie").length, ohne: canc.filter(r => lv(r) === "keine").length,
+    unbekannt: canc.filter(r => lv(r) === "keine Daten").length,
+    nachher: hit.filter(r => r.avg.lead_min < 0).length, kurz: hit.filter(r => r.avg.lead_min >= 0 && r.avg.lead_min < 60).length,
+    ursachen: [...ursachen].sort((a, b) => b[1] - a[1]),
+    gefahren_trotz: rows.filter(r => r.state === "gefahren" && lv(r) === "Zug").length};
+}
+function avgLabel(a) {  // Spiegel von avg_label in report.py
+  if (!a || a.level === "keine Daten") return "Meldungslage unbekannt";
+  if (a.level === "keine") return "keine Meldung";
+  const dur = m => m >= 120 ? `${Math.round(m / 60)} Std.` : `${m} Min`;
+  const when = a.lead_min >= 0 ? `${a.lead_ge ? "≥" : ""}${dur(a.lead_min)} vorher` : `${dur(-a.lead_min)} nach Abfahrt`;
+  return `${a.cause} · ${a.level === "Zug" ? "Zugnummer" : "nur Linie"} · ${when}`;
 }
 const fmt = (v, nd = 1, suf = "") => v == null ? "–" : v.toFixed(nd).replace(".", ",") + suf;
 const fmtCi = ci => ci ? `${fmt(ci[0])}–${fmt(ci[1])} %` : "–";
@@ -531,6 +561,7 @@ let sortKey = "soll", sortDir = 1;
 const COLS = [
   ["Datum", r => r.day], ["Soll", r => r.t], ["Linie", r => r.line], ["Richtung", r => DIR[r.dirc] || "?"],
   ["Ziel", r => r.ziel], ["Zug", r => r.zug], ["Ergebnis", r => r.state], ["Verspätung", r => r.delay], ["Vorlauf", r => r.lead],
+  ["AVG-Meldung", r => avgLabel(r.avg)],
 ];
 const DOT = {ok: "transparent", d3: "var(--o1)", d6: "var(--o2)", out: "var(--o3)", na: "var(--na)"};
 function tripRows(rows) {
@@ -551,7 +582,7 @@ function renderTrips(rows) {
   $("tbTrips").innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${i < COLS.length ? "sort" : ""} ${[7, 8].includes(i) || i >= COLS.length && i < head.length - 1 ? "num" : ""}" data-k="${esc(h)}">${esc(h)}${h === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>` +
     shown.map(r => `<tr><td>${WD[r.wd]} ${dayLabel(r.day)}</td><td>${r.t}</td><td>${esc(r.line)}</td><td>${esc(DIR[r.dirc] || "?")}</td><td>${esc(r.ziel)}</td><td>${esc(r.zug)}</td>` +
       `<td><span class="dot" style="background:${DOT[bucket(r)]}"></span>${esc(r.state)}</td><td class="num">${r.delay == null ? "–" : r.delay + " Min"}</td>` +
-      `<td class="num">${r.lead == null ? "–" : fmt(r.lead, 0, " Min")}</td>${r.esc.map(v => `<td class="num">${v == null ? "–" : v}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("") +
+      `<td class="num">${r.lead == null ? "–" : fmt(r.lead, 0, " Min")}</td><td${r.avg && r.avg.subject ? ` title="${esc(r.avg.subject)}"` : ""}>${esc(avgLabel(r.avg))}</td>${r.esc.map(v => `<td class="num">${v == null ? "–" : v}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("") +
     "</tbody></table>";
   $("tbTrips").querySelectorAll("th.sort").forEach(th => th.onclick = () => {
     const k = th.dataset.k; sortDir = k === sortKey ? -sortDir : 1; sortKey = k; renderTrips(filtered());
@@ -561,9 +592,10 @@ function downloadCsv() {
   const rs = tripRows(filtered()), off = DATA.meta.offsets;
   const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis", "Verspaetung_Min", "Ausfall_Vorlauf_Min",
-    ...off.map(o => "Prognose_T-" + o), "Schultag", "Hinweis"].join(";")];
+    ...off.map(o => "Prognose_T-" + o), "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min"].join(";")];
   for (const r of rs) lines.push([r.day, WD[r.wd], r.t, r.line, r.zug, DIR[r.dirc] || "", r.ziel, r.state, r.delay ?? "",
-    r.lead == null ? "" : String(r.lead).replace(".", ","), ...r.esc.map(v => v ?? ""), r.school ? "ja" : "nein", r.note].map(q).join(";"));
+    r.lead == null ? "" : String(r.lead).replace(".", ","), ...r.esc.map(v => v ?? ""), r.school ? "ja" : "nein", r.note,
+    r.avg.id ?? "", r.avg.level, r.avg.cause ?? "", r.avg.lead_min == null ? "" : (r.avg.lead_ge ? "≥" : "") + r.avg.lead_min].map(q).join(";"));
   const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `fahrten_auswahl_${DATA.meta.von}_${DATA.meta.bis}.csv`; a.click();
@@ -577,6 +609,21 @@ function renderNotices() {
   table($("tbNotices"), ["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], ns.map(n => [esc(n.subj), esc(n.sub), n.first, n.last]));
 }
 
+/* ---------- Verkehrsmeldungen der AVG ---------- */
+function renderAvg(rows) {
+  const a = avgAgg(rows), t = DATA.ticker || {n: 0, ok: 0};
+  $("avgNote").textContent = `Von ${a.ausfall} gemessenen Ausfällen ließ sich bei ${a.mit_meldung} eine Meldung der AVG zuordnen ` +
+    `(${a.zug} über die Zugnummer, ${a.linie} nur über die Linie). Ohne Meldung, obwohl die Seite abgerufen wurde: ${a.ohne}. ` +
+    `Meldungslage unbekannt: ${a.unbekannt}. Erst nach der Abfahrt gemeldet: ${a.nachher}, weniger als 1 Std. vorher: ${a.kurz}.` +
+    (a.gefahren_trotz ? ` ${a.gefahren_trotz} Fahrten standen in einer Ausfallmeldung, wurden in Jöhlingen aber bedient.` : "") +
+    ` Abrufe der Meldungsseite im Zeitraum: ${t.ok} von ${t.n} erfolgreich.`;
+  table($("tbAvgCause"), ["Ursache laut AVG", "Ausfälle"], a.ursachen.map(([k, v]) => [esc(k), v]), [1]);
+  const [from, to] = [DATA.meta.von, DATA.meta.bis];
+  const ns = (DATA.avg_notices || []).filter(n => n.day1 >= from && n.day0 < to);
+  table($("tbAvgNotices"), ["gültig von", "bis", "Meldung", "Ursache laut AVG", "erstmals erfasst"],
+    ns.map(n => [n.vf, n.vt, esc(n.subj), esc(n.cause), n.first]));
+}
+
 /* ---------- Ablauf ---------- */
 function renderAll() {
   hideTip();
@@ -584,7 +631,7 @@ function renderAll() {
   const m = DATA.meta, last = addDays(m.bis, -1);
   $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
     `${rows.length} Fahrten in der Auswahl · Stand ${m.stand}` + (EMBED ? " · Export" : "");
-  renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderTrips(rows); renderNotices();
+  renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
 }
 function rangeDates() {
   const v = $("fRange").value;

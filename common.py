@@ -50,11 +50,30 @@ CREATE TABLE IF NOT EXISTS status_seen (
 CREATE TABLE IF NOT EXISTS trips (
   day TEXT NOT NULL, trip_key TEXT NOT NULL, soll INTEGER NOT NULL, line TEXT, dirc TEXT,
   direction TEXT, train_num TEXT, state TEXT NOT NULL, final_delay INTEGER,
-  cancel_lead_min REAL, esc TEXT, note TEXT, PRIMARY KEY (day, trip_key));
+  cancel_lead_min REAL, esc TEXT, note TEXT, avg TEXT, PRIMARY KEY (day, trip_key));
 CREATE TABLE IF NOT EXISTS trip_days (
   day TEXT PRIMARY KEY, computed_at INTEGER, version INTEGER, final INTEGER,
   n INTEGER, coverage REAL, has_soll INTEGER);
+
+-- Verkehrsmeldungen der AVG (ticker.py): Abrufe, Meldungen je Textfassung, Zuglisten
+CREATE TABLE IF NOT EXISTS ticker_polls (
+  ts INTEGER NOT NULL, kind TEXT NOT NULL, notice_id TEXT, ok INTEGER NOT NULL,
+  http_status INTEGER, n INTEGER, err TEXT);
+CREATE INDEX IF NOT EXISTS ix_ticker_polls_ts ON ticker_polls(kind, ts);
+CREATE TABLE IF NOT EXISTS avg_notices (
+  notice_id TEXT NOT NULL, source TEXT NOT NULL, version TEXT NOT NULL,
+  valid_from INTEGER, valid_to INTEGER, subject TEXT, text TEXT, lines TEXT, cause TEXT,
+  unparsed INTEGER NOT NULL DEFAULT 0, first_seen INTEGER, last_seen INTEGER,
+  PRIMARY KEY (notice_id, source, version));
+CREATE TABLE IF NOT EXISTS avg_notice_trains (
+  notice_id TEXT NOT NULL, version TEXT NOT NULL, train_num TEXT NOT NULL,
+  from_stop TEXT, from_time TEXT, to_stop TEXT, to_time TEXT,
+  PRIMARY KEY (notice_id, version, train_num, from_time));
+CREATE INDEX IF NOT EXISTS ix_avg_trains_num ON avg_notice_trains(train_num);
 """
+
+# Spalten, die nach der ersten Inbetriebnahme dazukamen (CREATE TABLE IF NOT EXISTS ergaenzt sie nicht)
+MIGRATIONS = [("trips", "avg", "TEXT")]
 
 
 def connect(path=None):
@@ -63,6 +82,9 @@ def connect(path=None):
     con = sqlite3.connect(path, timeout=30)
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    for table, col, typ in MIGRATIONS:
+        if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     return con
 
 
