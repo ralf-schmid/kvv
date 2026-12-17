@@ -36,8 +36,11 @@ Darum läuft `feedback.py` als eigener kleiner Container in dtadmin, im bestehen
     {"key": "SMTP_USER", "value": "kvv-feedback@ralf-schmid.de", "secret": false},
     {"key": "SMTP_PASS", "value": "<Postfach-Passwort>", "secret": true},
     {"key": "FEEDBACK_SECRET", "value": "<64 zufällige Hex-Zeichen>", "secret": true},
-    {"key": "MAIL_TO", "value": "mail@ralf-schmid.de", "secret": false}
+    {"key": "MAIL_TO", "value": "mail@ralf-schmid.de", "secret": false},
+    {"key": "STATS_TOKEN", "value": "<zufälliger Token für die NAS>", "secret": true},
+    {"key": "STATS_FILE", "value": "/data/stats.json", "secret": false}
   ],
+  "mounts": [{"name": "feedbackstats", "value": "/data"}],
   "resources": {"limits": {"cpu": "200m", "memory": "64Mi"}, "requests": {"cpu": "10m", "memory": "32Mi"}},
   "healthCheck": {"path": "/healthz", "port": 8080}
 }
@@ -48,6 +51,12 @@ Darum läuft `feedback.py` als eigener kleiner Container in dtadmin, im bestehen
    Test `On`.
 4. **NAS**: in `.env` `KVV_FEEDBACK_URL=https://kontakt.ralf-schmid.de` setzen, `docker compose up -d publish`.
    Beim nächsten Upload erscheint das Formular.
+
+## Zähler für Grafana
+
+`GET /api/stats` mit `Authorization: Bearer <STATS_TOKEN>` liefert nur Anzahlen je Tag (gesendet je Art,
+Ablehnungsgründe, Lockfeld, Formular geladen), keine Inhalte. Ohne `STATS_TOKEN` antwortet der Pfad mit 404.
+Abgeholt von `metrics.py` auf der NAS, siehe `docs/GRAFANA.md`.
 
 ## Test nach dem Einrichten
 

@@ -154,6 +154,23 @@ class Pruefung(unittest.TestCase):
         self.assertEqual(cm.exception.code, "versand")
         self.assertEqual(self.a.day_count, 0)
 
+    def test_zaehler_je_tag_ohne_inhalt(self):
+        self.a.submit(form(self.a, self.clock, kind="lob", mail="anna@beispiel.de"), "1.2.3.4")
+        self.a.submit(form(self.a, self.clock, website="x"), "1.2.3.4")
+        with self.assertRaises(fb.Rejected):
+            self.a.submit(form(self.a, self.clock, text="kurz"), "1.2.3.4")
+        (day, c), = self.a.stats().items()
+        self.assertEqual((c["sent"], c["sent_lob"], c["honeypot"], c["rejected_text_laenge"]), (1, 1, 1, 1))
+        self.assertNotIn("anna", json.dumps(self.a.stats()))
+
+    def test_zaehler_ueberleben_neustart(self):
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "stats.json")
+        a = fb.Feedback(send=lambda m: None, now=self.clock, secret=b"t", bits=BITS, stats_file=path)
+        a.submit(form(a, self.clock), "1.2.3.4")
+        b = fb.Feedback(send=lambda m: None, now=self.clock, secret=b"t", bits=BITS, stats_file=path)
+        self.assertEqual(list(b.stats().values())[0]["sent"], 1)
+
     def test_ip_nur_gehasht(self):
         self.a.submit(form(self.a, self.clock), "203.0.113.7")
         self.assertNotIn("203.0.113.7", repr(self.a.senders))
@@ -210,6 +227,19 @@ class Http(unittest.TestCase):
 
     def test_zu_gross(self):
         self.assertEqual(self.req("/api/feedback", b"{" + b" " * (fb.MAX_BODY + 1) + b"}")[0], 413)
+
+    def test_stats_nur_mit_token(self):
+        old = fb.STATS_TOKEN
+        try:
+            fb.STATS_TOKEN = ""
+            self.assertEqual(self.req("/api/stats", origin=None)[0], 404)
+            fb.STATS_TOKEN = "geheim"
+            self.assertEqual(self.req("/api/stats", origin=None)[0], 404)
+            r = urllib.request.Request(self.url + "/api/stats", headers={"Authorization": "Bearer geheim"})
+            with urllib.request.urlopen(r) as resp:
+                self.assertIn("days", json.loads(resp.read()))
+        finally:
+            fb.STATS_TOKEN = old
 
     def test_health(self):
         self.assertEqual(self.req("/healthz", origin=None)[0], 200)

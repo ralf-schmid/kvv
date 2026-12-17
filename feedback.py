@@ -57,6 +57,9 @@ MIN_FILL_SEC = int(ENV("MIN_FILL_SEC", "4"))
 MAX_AGE_SEC = int(ENV("MAX_AGE_SEC", str(2 * 3600)))
 PER_SENDER_HOUR = int(ENV("PER_SENDER_HOUR", "5"))
 DAILY_MAX = int(ENV("DAILY_MAX", "30"))
+STATS_FILE = ENV("STATS_FILE", "")          # optional: Tageszaehler dauerhaft (Volume), sonst nur im Speicher
+STATS_TOKEN = ENV("STATS_TOKEN", "")        # Bearer-Token fuer /api/stats (NAS holt die Zaehler); leer = aus
+STATS_DAYS = 400
 
 KINDS = {"idee": "Idee / Wunsch", "lob": "Lob", "hinweis": "Hinweis / Fehler", "sonstiges": "Sonstiges"}
 TEXT_MIN, TEXT_MAX = 10, 3000
@@ -102,7 +105,7 @@ class Rejected(Exception):
 class Feedback:
     """Pruefung und Versand; ohne HTTP, damit testbar. send(msg) verschickt eine EmailMessage."""
 
-    def __init__(self, send=None, now=time.time, secret=SECRET, bits=POW_BITS):
+    def __init__(self, send=None, now=time.time, secret=SECRET, bits=POW_BITS, stats_file=STATS_FILE):
         self.send = send or smtp_send
         self.now = now
         self.secret = secret
@@ -111,7 +114,37 @@ class Feedback:
         self.used = {}                                   # token-sig -> Ablauf; verhindert Wiederverwendung
         self.senders = collections.defaultdict(list)     # hash(IP) -> Zeitpunkte der letzten Stunde
         self.day, self.day_count = None, 0
-        self.stats = collections.Counter()               # nur Zaehler, fuer /metrics
+        self.stats_file = stats_file
+        self.daily = self._load_stats()                  # {"YYYY-MM-DD": {zaehler: n}}, nur Zahlen
+
+    # --- Zaehler (nur Anzahlen je Tag, keine Inhalte) ----------------------------
+    def _load_stats(self):
+        try:
+            with open(self.stats_file, encoding="utf-8") as f:
+                d = json.load(f)
+            return {k: dict(v) for k, v in d.items() if isinstance(v, dict)}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def count(self, key, n=1):
+        day = dt.datetime.fromtimestamp(self.now(), TZ).date().isoformat()
+        with self.lock:
+            d = self.daily.setdefault(day, {})
+            d[key] = d.get(key, 0) + n
+            for old in sorted(self.daily)[:-STATS_DAYS]:
+                del self.daily[old]
+            if self.stats_file:
+                tmp = self.stats_file + ".tmp"
+                try:
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(self.daily, f, separators=(",", ":"))
+                    os.replace(tmp, self.stats_file)
+                except OSError as e:
+                    print(f"feedback: Zaehler nicht gespeichert ({type(e).__name__})", file=sys.stderr, flush=True)
+
+    def stats(self):
+        with self.lock:
+            return {k: dict(v) for k, v in self.daily.items()}
 
     # --- Token -----------------------------------------------------------------
     def challenge(self):
@@ -119,7 +152,7 @@ class Feedback:
         salt = _b64(secrets.token_bytes(12))
         body = f"{ts}.{salt}.{self.bits}"
         sig = _b64(hmac.new(self.secret, body.encode(), hashlib.sha256).digest())
-        self.stats["challenges"] += 1
+        self.count("challenges")
         return {"token": f"{body}.{sig}", "salt": salt, "bits": self.bits}
 
     def _check_token(self, token, nonce):
@@ -220,24 +253,24 @@ class Feedback:
             if not isinstance(form, dict):
                 raise Rejected("feld")
             if form.get("website"):                     # Lockfeld: Bot bekommt "ok", es geht nichts raus
-                self.stats["honeypot"] += 1
+                self.count("honeypot")
                 return "ignoriert"
             self._check_token(form.get("token"), form.get("nonce"))
             kind, text, name, mail = self.clean(form)
             self._check_limits(ip)
             msg = self.message(kind, text, name, mail)
         except Rejected as e:
-            self.stats["rejected_" + e.code] += 1
+            self.count("rejected_" + e.code)
             raise
         try:
             self.send(msg)
         except Exception:
             with self.lock:
                 self.day_count -= 1
-            self.stats["send_error"] += 1
+            self.count("send_error")
             raise Rejected("versand", 502)
-        self.stats["sent"] += 1
-        self.stats["sent_" + kind] += 1
+        self.count("sent")
+        self.count("sent_" + kind)
         return "ok"
 
 
@@ -312,6 +345,11 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/healthz":
             return self._send(200, {"ok": True})
+        if path == "/api/stats":  # nur fuer die NAS, mit Token; ohne STATS_TOKEN abgeschaltet
+            auth = self.headers.get("Authorization") or ""
+            if not STATS_TOKEN or not hmac.compare_digest(auth.encode(), f"Bearer {STATS_TOKEN}".encode()):
+                return self._send(404, {"ok": False, "error": "nicht_gefunden"})
+            return self._send(200, {"ok": True, "days": APP.stats()})
         if path == "/api/challenge":
             origin = self._origin()
             if not origin:
