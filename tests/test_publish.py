@@ -71,6 +71,16 @@ class Publish(unittest.TestCase):
         self.assertNotIn("<!--DATA-->", page)
         self.assertNotIn("window.KVV_DATA=", page)  # keine eingebetteten Daten in der Seite
 
+    def test_formular_nur_mit_feedback_url(self):
+        old = publish.FEEDBACK_URL
+        try:
+            publish.FEEDBACK_URL = ""
+            self.assertNotIn(b"window.KVV_FEEDBACK=", self.build()[0])
+            publish.FEEDBACK_URL = "https://kontakt.ralf-schmid.de"
+            self.assertIn(b'window.KVV_FEEDBACK="https://kontakt.ralf-schmid.de";', self.build()[0])
+        finally:
+            publish.FEEDBACK_URL = old
+
     def test_daten_wie_api_ab_messbeginn(self):
         _, data = self.build()
         d = json.loads(data)

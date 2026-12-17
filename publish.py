@@ -33,6 +33,7 @@ EVERY = int(os.environ.get("PUBLISH_SEC", str(4 * 3600)))
 RETRY = 900  # nach Fehlschlag frueher erneut versuchen
 STALE_SEC = 1800  # so lange ohne erfolgreichen Abruf: Collector gilt als ausgefallen
 SRC = "data.json"
+FEEDBACK_URL = os.environ.get("FEEDBACK_URL", "")  # Formular-Dienst (feedback.py); leer = kein Formular
 
 
 def build(con, now=None):
@@ -46,7 +47,10 @@ def build(con, now=None):
     marker = "<!--DATA-->"
     if page.count(marker) != 1:
         raise RuntimeError("dashboard.html: Platzhalter <!--DATA--> fehlt oder ist doppelt")
-    page = page.replace(marker, f'<script>window.KVV_SRC="{SRC}";</script>', 1)
+    inject = f'window.KVV_SRC="{SRC}";'
+    if FEEDBACK_URL:
+        inject += f"window.KVV_FEEDBACK={json.dumps(FEEDBACK_URL)};"
+    page = page.replace(marker, f"<script>{inject}</script>", 1)
     js = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     return page.encode("utf-8"), js.encode("utf-8")
 

@@ -25,6 +25,7 @@
   --s1:#257de0;                       /* Einzelreihe */
   --o1:#84b9f3;--o2:#257de0;--o3:#0e3d7e; /* ordinal: 3–5 Min, ≥6 Min, Ausfall */
   --na:#c2c2c2;
+  --ok:#1f8a4c;--okwash:rgba(31,138,76,.12);--err:#c0392b;
 }
 @media (prefers-color-scheme: dark){
   :root:where(:not([data-theme="light"])) .viz-root{
@@ -32,6 +33,7 @@
     --page:#0b0b0b;--surface-1:#191919;--ink:#efefef;--ink-2:#9c9c9c;--grid:#303030;--axis:#474747;
     --border:rgba(255,255,255,.10);--wash:rgba(51,140,237,.12);
     --s1:#338ced;--o1:#1757ac;--o2:#338ced;--o3:#9dc8f7;--na:#474747;
+    --ok:#4cc27e;--okwash:rgba(76,194,126,.14);--err:#ef6f61;
   }
 }
 :root[data-theme="dark"] .viz-root{
@@ -39,6 +41,7 @@
   --page:#0b0b0b;--surface-1:#191919;--ink:#efefef;--ink-2:#9c9c9c;--grid:#303030;--axis:#474747;
   --border:rgba(255,255,255,.10);--wash:rgba(51,140,237,.12);
   --s1:#338ced;--o1:#1757ac;--o2:#338ced;--o3:#9dc8f7;--na:#474747;
+    --ok:#4cc27e;--okwash:rgba(76,194,126,.14);--err:#ef6f61;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -90,7 +93,56 @@ td.num,th.num{text-align:right}
 .foot{font-size:12px;color:var(--ink-2);margin:4px 2px 16px}
 .foot a{color:inherit}
 ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
-@media print{.filters,.toolbar,details{display:none}.viz-root{background:#fff}}
+/* Rueckmeldung (nur oeffentliche Fassung, window.KVV_FEEDBACK) */
+.fb-grid{display:grid;grid-template-columns:1fr;gap:18px;margin-top:6px}
+@media (min-width:900px){.fb-grid{grid-template-columns:1.6fr 1fr}}
+.fb fieldset{border:0;margin:0;padding:0;min-width:0}
+.fb legend,.fb .lab{font-size:12px;color:var(--ink-2);margin-bottom:6px;padding:0;display:block}
+.kinds{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media (min-width:560px){.kinds{grid-template-columns:repeat(4,1fr)}}
+.kind{position:relative}
+.kind input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.kind span{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:var(--surface-1);transition:border-color .15s,background .15s,box-shadow .15s;user-select:none}
+.kind svg{width:18px;height:18px;flex:none;stroke:var(--ink-2);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.kind:hover span{background:var(--wash)}
+.kind input:checked+span{border-color:var(--s1);background:var(--wash);box-shadow:inset 0 0 0 1px var(--s1);font-weight:600}
+.kind input:checked+span svg{stroke:var(--s1)}
+.kind input:focus-visible+span{outline:2px solid var(--s1);outline-offset:2px}
+.fb .field{margin-top:14px}
+.fb textarea,.fb input[type=text],.fb input[type=email]{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--page);border:1px solid var(--border);border-radius:8px;padding:10px 12px;transition:border-color .15s,box-shadow .15s}
+.fb textarea{min-height:140px;resize:vertical;line-height:1.5}
+.fb textarea:focus,.fb input:focus{outline:none;border-color:var(--s1);box-shadow:0 0 0 3px var(--wash)}
+.fb [aria-invalid=true]{border-color:var(--err)}
+.fb .count{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2);margin-top:4px;font-variant-numeric:tabular-nums}
+.fb .count .warn{color:var(--err)}
+.fb .row2{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:560px){.fb .row2{grid-template-columns:1fr 1fr}}
+.fb .opt{color:var(--ink-2)}
+.fb .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.fb .side{font-size:12.5px;color:var(--ink-2);line-height:1.55;border-left:2px solid var(--grid);padding-left:14px}
+.fb .side h3{font-size:12.5px;color:var(--ink);font-weight:650;margin:0 0 4px}
+.fb .side ul{margin:0 0 12px;padding-left:16px}
+.fb .side p{margin:0 0 12px}
+.fb .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+.fb .send{font-size:14px;font-weight:600;color:#fff;background:var(--s1);border:0;border-radius:8px;padding:10px 18px;display:inline-flex;align-items:center;gap:8px;transition:filter .15s}
+.fb .send:hover{filter:brightness(1.08);background:var(--s1)}
+.fb .send[disabled]{opacity:.6;cursor:progress}
+.fb .send svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fb .spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fb .msg{font-size:12.5px}
+.fb .msg.err{color:var(--err)}
+.fb .done{display:flex;gap:14px;align-items:flex-start;padding:8px 0 4px;animation:fbfade .35s ease-out}
+.fb .done:focus{outline:none}
+.fb .done .ok{width:40px;height:40px;border-radius:50%;background:var(--okwash);display:grid;place-items:center;flex:none}
+.fb .done .ok svg{width:22px;height:22px;stroke:var(--ok);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:30;animation:fbdraw .5s .15s ease-out forwards}
+.fb .done h3{font-size:15px;margin:2px 0 4px}
+.fb .done p{margin:0 0 10px;font-size:13px;color:var(--ink-2)}
+.fb .link{font-size:13px;color:var(--s1);background:none;border:0;padding:0;text-decoration:underline}
+@keyframes fbdraw{to{stroke-dashoffset:0}}
+@keyframes fbfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.fb *{animation:none!important;transition:none!important}.fb .done .ok svg{stroke-dashoffset:0}}
+@media print{.filters,.toolbar,details,.fb{display:none}.viz-root{background:#fff}}
 </style>
 <!--DATA-->
 </head>
@@ -204,7 +256,66 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
     </ul>
   </section>
-  <p class="foot">Private Messung von Ralf Schmid, kein offizielles Angebot von KVV oder AVG. Datenquelle: Echtzeit-Fahrplanauskunft (EFA) des KVV und Verkehrsmeldungen der AVG, eigene Auswertung. · <a href="https://www.ralf-schmid.de/privacy-policy/">Impressum und Datenschutz</a></p>
+  <section class="card fb" id="feedback" aria-labelledby="fbTitle" hidden>
+    <h2 id="fbTitle">Rückmeldung</h2>
+    <p class="note">Idee, Lob, Fehler entdeckt? Schreib mir – die Nachricht geht direkt an den Betreiber dieser Seite.</p>
+    <form id="fbForm" novalidate>
+      <div class="fb-grid">
+        <div>
+          <fieldset>
+            <legend>Worum geht es?</legend>
+            <div class="kinds">
+              <label class="kind"><input type="radio" name="kind" value="idee" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>Idee / Wunsch</span></label>
+              <label class="kind"><input type="radio" name="kind" value="lob"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Lob</span></label>
+              <label class="kind"><input type="radio" name="kind" value="hinweis"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>Hinweis / Fehler</span></label>
+              <label class="kind"><input type="radio" name="kind" value="sonstiges"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg>Sonstiges</span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label class="lab" for="fbText">Deine Nachricht</label>
+            <textarea id="fbText" maxlength="3000" required placeholder="Zum Beispiel: Eine Auswertung nur für die Fahrten vor Schulbeginn wäre super …"></textarea>
+            <div class="count"><span id="fbHint">Mindestens 10 Zeichen.</span><span id="fbCount">0 / 3000</span></div>
+          </div>
+          <div class="field row2">
+            <div><label class="lab" for="fbName">Name <span class="opt">(freiwillig)</span></label>
+              <input type="text" id="fbName" maxlength="80" autocomplete="name"></div>
+            <div><label class="lab" for="fbMail">Deine E-Mail, falls ich antworten soll <span class="opt">(freiwillig)</span></label>
+              <input type="email" id="fbMail" maxlength="120" autocomplete="email" placeholder="name@beispiel.de"></div>
+          </div>
+          <div class="hp" aria-hidden="true"><label>Webseite <input type="text" id="fbHp" tabindex="-1" autocomplete="off"></label></div>
+          <div class="actions">
+            <button class="send" type="submit" id="fbSend">
+              <svg viewBox="0 0 24 24" id="fbIcoSend" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+              <svg viewBox="0 0 24 24" id="fbIcoSpin" class="spin" aria-hidden="true" hidden><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+              <span id="fbSendTxt">Nachricht senden</span>
+            </button>
+            <span class="msg" id="fbMsg" role="status" aria-live="polite"></span>
+          </div>
+        </div>
+        <aside class="side">
+          <h3>Was mit deiner Nachricht passiert</h3>
+          <ul>
+            <li>Sie geht als E-Mail nur an mich und wird sonst nirgends gespeichert.</li>
+            <li>Du bekommst keine Kopie und keine Bestätigungsmail. So kann niemand über das Formular Mails an andere verschicken.</li>
+            <li>Name und E-Mail sind freiwillig. Ohne E-Mail kann ich nicht antworten.</li>
+            <li>Kein Cookie, kein Tracking, kein Captcha eines Drittanbieters.</li>
+          </ul>
+          <h3>Gut zu wissen</h3>
+          <p>Bei einem Fehler in den Zahlen helfen mir Datum und Uhrzeit der Fahrt.</p>
+          <p>Beschwerden über einzelne Fahrten bitte an die AVG – ich messe nur.</p>
+        </aside>
+      </div>
+    </form>
+    <div class="done" id="fbDone" hidden tabindex="-1">
+      <div class="ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <div>
+        <h3>Danke, deine Nachricht ist angekommen.</h3>
+        <p id="fbDoneTxt"></p>
+        <button class="link" type="button" id="fbAgain">Noch eine Nachricht schreiben</button>
+      </div>
+    </div>
+  </section>
+  <p class="foot">Private Messung von Ralf Schmid, kein offizielles Angebot von KVV oder AVG. Datenquelle: Echtzeit-Fahrplanauskunft (EFA) des KVV und Verkehrsmeldungen der AVG, eigene Auswertung. · <a href="https://www.ralf-schmid.de/privacy-policy/">Impressum und Datenschutz</a><span id="fbFootLink" hidden> · <a href="#feedback">Rückmeldung</a></span></p>
 </div></div>
 <div class="tip" id="tip" role="tooltip"></div>
 
@@ -695,6 +806,83 @@ async function init() {
   load();
 }
 init();
+
+// ---- Rueckmeldung (nur wenn publish.py window.KVV_FEEDBACK setzt) ----
+const FB_ERR = {
+  zu_schnell: "Das ging sehr schnell. Bitte warte einen Moment und sende noch einmal.",
+  abgelaufen: "Das Formular war zu lange offen. Bitte sende noch einmal.",
+  token: "Die Prüfung ist fehlgeschlagen. Bitte sende noch einmal.",
+  text_laenge: "Bitte schreib zwischen 10 und 3000 Zeichen.",
+  links: "Bitte höchstens 3 Links.",
+  mail: "Die E-Mail-Adresse sieht nicht gültig aus.",
+  name: "Bitte im Namen keine Links oder Sonderzeichen.",
+  zu_viele: "Du hast gerade schon mehrere Nachrichten geschickt. Bitte versuch es später noch einmal.",
+  tageslimit: "Heute sind schon sehr viele Nachrichten eingegangen. Bitte versuch es morgen noch einmal.",
+  versand: "Die Nachricht konnte gerade nicht zugestellt werden. Bitte versuch es später noch einmal.",
+};
+async function fbSolve(salt, bits) {  // Proof-of-Work: SHA-256("salt:nonce") mit `bits` fuehrenden Null-Bits
+  const enc = new TextEncoder(), B = 512;
+  const zeros = d => { let n = 0; for (const b of d) { if (b === 0) { n += 8; continue; } return n + Math.clz32(b) - 24; } return n; };
+  for (let base = 0; base < 2 ** 26; base += B) {
+    const hs = await Promise.all(Array.from({length: B}, (_, i) => crypto.subtle.digest("SHA-256", enc.encode(salt + ":" + (base + i)))));
+    for (let i = 0; i < B; i++) if (zeros(new Uint8Array(hs[i])) >= bits) return base + i;
+  }
+  throw new Error("pow");
+}
+function fbInit(url) {
+  url = url.replace(/\/+$/, "");
+  $("feedback").hidden = false; $("fbFootLink").hidden = false;
+  const text = $("fbText"), mail = $("fbMail"), msg = $("fbMsg");
+  let ready = null;  // Promise {token, nonce}: startet bei der ersten Eingabe, rechnet im Hintergrund
+  const prepare = () => ready || (ready = (async () => {
+    const r = await fetch(url + "/api/challenge", {cache: "no-store"});
+    if (!r.ok) throw new Error("challenge");
+    const ch = await r.json();
+    return {token: ch.token, nonce: await fbSolve(ch.salt, ch.bits)};
+  })());
+  $("fbForm").addEventListener("focusin", () => prepare().catch(() => { ready = null; }), {once: true});
+  text.addEventListener("input", () => {
+    const n = text.value.length; $("fbCount").textContent = n + " / 3000";
+    $("fbCount").className = n > 2800 ? "warn" : "";
+    if (n >= 10) { $("fbHint").textContent = ""; text.removeAttribute("aria-invalid"); }
+  });
+  const busy = (on, label) => {
+    $("fbSend").disabled = on; $("fbIcoSend").hidden = on; $("fbIcoSpin").hidden = !on;
+    $("fbSendTxt").textContent = label || "Nachricht senden";
+  };
+  const fail = t => { msg.className = "msg err"; msg.textContent = t; };
+  $("fbForm").addEventListener("submit", async e => {
+    e.preventDefault(); msg.textContent = ""; msg.className = "msg";
+    if (text.value.trim().length < 10) { text.setAttribute("aria-invalid", "true"); $("fbHint").textContent = "Bitte schreib mindestens 10 Zeichen."; text.focus(); return; }
+    if (mail.value && !mail.checkValidity()) { mail.setAttribute("aria-invalid", "true"); fail(FB_ERR.mail); mail.focus(); return; }
+    mail.removeAttribute("aria-invalid");
+    busy(true, "Wird geprüft …");
+    try {
+      const p = await prepare();
+      busy(true, "Wird gesendet …");
+      const body = {kind: document.querySelector("input[name=kind]:checked").value, text: text.value, name: $("fbName").value,
+                    mail: mail.value, website: $("fbHp").value, token: p.token, nonce: p.nonce};
+      const r = await fetch(url + "/api/feedback", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+      const j = await r.json().catch(() => ({}));
+      ready = null;  // Token gilt nur einmal
+      if (!r.ok || !j.ok) {
+        if (j.error === "zu_schnell") setTimeout(() => prepare().catch(() => { ready = null; }), 0);
+        fail(FB_ERR[j.error] || "Senden fehlgeschlagen. Bitte versuch es später noch einmal."); return;
+      }
+      $("fbDoneTxt").textContent = mail.value
+        ? "Ich lese jede Rückmeldung und melde mich bei Bedarf unter der angegebenen Adresse. Eine Kopie oder Bestätigung per Mail gibt es nicht."
+        : "Ich lese jede Rückmeldung. Ohne E-Mail-Adresse kann ich dir allerdings nicht antworten.";
+      $("fbForm").hidden = true; $("fbDone").hidden = false; $("fbDone").focus();
+    } catch (err) {
+      ready = null; fail("Keine Verbindung zum Formular-Dienst. Bitte versuch es später noch einmal.");
+    } finally { busy(false); }
+  });
+  $("fbAgain").onclick = () => {
+    $("fbForm").reset(); $("fbCount").textContent = "0 / 3000"; $("fbHint").textContent = "Mindestens 10 Zeichen.";
+    $("fbDone").hidden = true; $("fbForm").hidden = false; text.focus();
+  };
+}
+if (window.KVV_FEEDBACK) fbInit(window.KVV_FEEDBACK);
 </script>
 </body>
 </html>

@@ -68,3 +68,4 @@ services:
       MESSBEGINN: "2026-12-16"          # wie bei web
       FTP_USER: "${KVV_FTP_USER:-}"     # Zugang in .env; ohne Zugang bleibt der Dienst untaetig
       FTP_PASS: "${KVV_FTP_PASS:-}"
+      FEEDBACK_URL: "${KVV_FEEDBACK_URL:-}"  # z. B. https://kontakt.ralf-schmid.de; leer = Formular ausgeblendet
