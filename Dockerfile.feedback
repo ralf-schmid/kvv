@@ -1,6 +1,9 @@
 # Rueckmelde-Dienst fuer die oeffentliche Seite (laeuft in dtadmin, nicht auf der NAS)
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 TZ=Europe/Berlin PORT=8080
+# Debian-Sicherheitsupdates einspielen, damit das Image nicht nur so aktuell
+# ist wie das zuletzt gezogene python:3.12-slim (glibc, OpenSSL, zstd, passwd).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir tzdata
 WORKDIR /app
 COPY feedback.py ./
