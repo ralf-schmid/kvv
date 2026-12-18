@@ -68,3 +68,24 @@ services:
       MESSBEGINN: "2026-12-16"          # wie bei web
       FTP_USER: "${KVV_FTP_USER:-}"     # Zugang in .env; ohne Zugang bleibt der Dienst untaetig
       FTP_PASS: "${KVV_FTP_PASS:-}"
+      FEEDBACK_URL: "${KVV_FEEDBACK_URL:-}"  # z. B. https://kontakt.ralf-schmid.de; leer = Formular ausgeblendet
+  metrics:
+    build: .
+    container_name: bahn-metrics
+    restart: unless-stopped
+    command: ["python", "metrics.py"]   # Kennzahlen fuer Grafana nach InfluxDB (Bucket kvv), siehe docs/GRAFANA.md
+    healthcheck:
+      disable: true
+    volumes:
+      - ./data:/data
+    environment:
+      METRICS_SEC: "900"
+      MESSBEGINN: "2026-12-16"          # wie bei web
+      INFLUX_URL: "${KVV_INFLUX_URL:-http://nas.fritz.box:8086}"
+      INFLUX_ORG: "home"
+      INFLUX_BUCKET: "kvv"
+      INFLUX_TOKEN: "${KVV_INFLUX_TOKEN:-}"          # nur Schreibrecht auf Bucket kvv; ohne Token bleibt der Dienst untaetig
+      LOG_FTP_USER: "${KVV_LOG_FTP_USER:-}"          # FTP-User mit Startverzeichnis /webseite/container1/kvvlog
+      LOG_FTP_PASS: "${KVV_LOG_FTP_PASS:-}"
+      FEEDBACK_STATS_URL: "${KVV_FEEDBACK_STATS_URL:-}"  # https://kontakt.ralf-schmid.de/api/stats
+      FEEDBACK_STATS_TOKEN: "${KVV_FEEDBACK_STATS_TOKEN:-}"
