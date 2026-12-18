@@ -89,7 +89,7 @@ th.sort{cursor:pointer}
 td.num,th.num{text-align:right}
 .scroll{max-height:520px;overflow:auto}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0}
-.tip{position:fixed;pointer-events:none;z-index:10;background:var(--surface-1);color:var(--ink);border:1px solid var(--border);border-radius:8px;
+.tip{position:fixed;pointer-events:none;z-index:10;background:var(--surface-1,#fff);color:var(--ink);border:1px solid var(--border);border-radius:8px;
   box-shadow:0 4px 16px rgba(0,0,0,.12);padding:8px 10px;font-size:12px;line-height:1.45;display:none;max-width:280px}
 .tip b{font-weight:600}
 .tip .r{display:flex;justify-content:space-between;gap:14px}
@@ -330,8 +330,9 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
     </div>
   </section>
   <p class="foot">Private Messung von Ralf Schmid, kein offizielles Angebot von KVV oder AVG. Datenquelle: Echtzeit-Fahrplanauskunft (EFA) des KVV und Verkehrsmeldungen der AVG, eigene Auswertung. · <a href="https://www.ralf-schmid.de/privacy-policy/">Impressum und Datenschutz</a><span id="fbFootLink" hidden> · <a href="#feedback">Rückmeldung</a></span></p>
-</div></div>
+</div>
 <div class="tip" id="tip" role="tooltip"></div>
+</div>
 
 <script>
 "use strict";
