@@ -88,6 +88,7 @@ class Publish(unittest.TestCase):
         got = {t["zug"]: t for t in d["trips"]}
         self.assertEqual(got["1"]["state"], "gefahren")
         self.assertEqual(got["2"]["state"], "Ausfall (gemeldet)")
+        self.assertEqual(d["claims"], [])  # keine Fahrt ab 30 Min, nach dem Ausfall fuhr noch keine Bahn
 
     def test_messbeginn_blendet_angebrochenen_starttag_aus(self):
         start = (D1 + dt.timedelta(days=1)).isoformat()

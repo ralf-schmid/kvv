@@ -72,6 +72,7 @@ button:hover{background:var(--wash)}
 .card{padding:14px 16px;margin-bottom:14px}
 .grid2{display:grid;grid-template-columns:1fr;gap:14px}
 .grid2 .card{margin-bottom:0}
+.grid2>*{min-width:0}
 .grid2{margin-bottom:14px}
 @media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}.grid2.avg2{grid-template-columns:minmax(220px,1fr) 2.4fr}}
 .chart{width:100%;position:relative}
@@ -100,6 +101,42 @@ td.num,th.num{text-align:right}
 .foot{font-size:12px;color:var(--ink-2);margin:4px 2px 16px}
 .foot a{color:inherit}
 ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
+/* Erstattungsfaelle (nur oeffentliche Fassung, window.KVV_SRC) */
+#claims td,#claims th{white-space:normal}
+#claims td:nth-child(2){min-width:120px}
+#claims td:nth-child(6){min-width:110px}
+#claims td:nth-child(8){min-width:170px}
+#claims td:nth-child(1),#claims td:nth-child(4),#claims td:nth-child(5),#claims td:nth-child(7){white-space:nowrap}
+#claims th:last-child,#claims td:last-child{position:sticky;right:0;background:var(--surface-1);white-space:nowrap}
+@media (max-width:700px){  /* Handy: je Fahrt ein Block statt seitlich scrollen */
+  #claims thead{display:none}
+  #claims tr{display:block;border-bottom:1px solid var(--grid);padding:8px 0}
+  #claims td{display:flex;justify-content:space-between;gap:14px;border:0;padding:3px 6px;text-align:right}
+  #claims td:last-child{position:static;justify-content:flex-end}
+  #claims td:empty{display:none}
+  #claims td::before{color:var(--ink-2);text-align:left;white-space:nowrap}
+  #claims td:nth-child(1){font-weight:600}
+  #claims td:nth-child(1)::before{content:"Fahrt"}
+  #claims td:nth-child(2)::before{content:"Linie, Ziel"}
+  #claims td:nth-child(3)::before{content:"Grund"}
+  #claims td:nth-child(4)::before{content:"Nächste Bahn"}
+  #claims td:nth-child(5)::before{content:"Wartezeit"}
+  #claims td:nth-child(6)::before{content:"Ursache laut AVG"}
+  #claims td:nth-child(7)::before{content:"Resttage"}
+  #claims td:nth-child(8)::before{content:"Hinweis"}
+}
+.cta{font-weight:600;color:#fff;background:#1f6fca;border:0;border-radius:6px;padding:6px 12px;text-decoration:none;display:inline-block}
+.cta:hover{filter:brightness(1.08);background:#1f6fca}
+.cta:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.dlg{width:min(600px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface-1);color:var(--ink);border:1px solid var(--border);border-radius:12px;padding:18px}
+.dlg::backdrop{background:rgba(0,0,0,.45)}
+.dlg label{display:block;font-size:12px;color:var(--ink-2);margin-bottom:10px}
+.dlg label input{display:block;width:100%;font-size:16px;margin-top:3px;padding:8px 10px}
+.dlg dl{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;font-size:13px;margin:12px 0}
+.dlg dt{color:var(--ink-2)}
+.dlg dd{margin:0;overflow-wrap:anywhere}
+.dlg .warn{color:var(--err);font-size:12.5px;margin:0 0 10px}
+.dlg .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:14px}
 /* Rueckmeldung (nur oeffentliche Fassung, window.KVV_FEEDBACK) */
 .fb-grid{display:grid;grid-template-columns:1fr;gap:18px;margin-top:6px}
 @media (min-width:900px){.fb-grid{grid-template-columns:1.6fr 1fr}}
@@ -149,7 +186,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
 @keyframes fbdraw{to{stroke-dashoffset:0}}
 @keyframes fbfade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.fb *{animation:none!important;transition:none!important}.fb .done .ok svg{stroke-dashoffset:0}}
-@media print{.filters,.toolbar,details,.fb,.theme{display:none}.viz-root{background:#fff}}
+@media print{.filters,.toolbar,details,.fb,.theme,.cta{display:none}.viz-root{background:#fff}}
 </style>
 <!--DATA-->
 </head>
@@ -185,6 +222,23 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
   </div>
 
   <section class="kpis" id="kpis" aria-live="polite"></section>
+
+  <section class="card" id="claims" hidden>
+    <h2>Mögliche Erstattungsfälle beim KVV</h2>
+    <p class="note" id="clNote"></p>
+    <div class="scroll" id="tbClaims" style="max-height:360px"></div>
+    <p class="note" style="margin:10px 0 0"><b>Bahn-Fahrgastrechte:</b> Ab 60 Min Verspätung am Ziel kannst du stattdessen die gesetzlichen Fahrgastrechte nutzen (25 % des Fahrpreises der einfachen Fahrt, ab 120 Min 50 %, Auszahlung erst ab 4 €). Für dieselbe Fahrt geht nur eines: KVV-Garantie oder Fahrgastrechte. <a href="https://www.fahrgastrechte.info" target="_blank" rel="noopener">fahrgastrechte.info</a></p>
+    <details><summary>Wer bekommt was? Fristen und Ausschlüsse</summary>
+      <ul class="meth">
+        <li><b>Voraussetzung:</b> mindestens 30 Min Verspätung an deinem Ziel, auch durch einen verpassten Anschluss. Die Beförderungsbedingungen sagen „mindestens 30“, der Flyer „mehr als 30“ Minuten.</li>
+        <li><b>Betrag:</b> pauschal 2,50 €, zusammen höchstens 50 % des Fahrkartenpreises. Alternativ Taxi, Mietauto oder Mietrad mit Stundentarif bis 120 € gegen Quittung, wenn keine andere Verbindung rechtzeitig ans Ziel führt.</li>
+        <li><b>Fahrkarten:</b> KVV-Monats-, Halbjahres- und Jahreskarte, Schwerbehindertenausweis mit Freifahrt, laut Flyer auch das Deutschlandticket. Einzel- und Tageskarten nur für die Weiterfahrt mit Taxi und Co., wenn die letzte Fahrt des Tages ausfällt. Zum D-Ticket JugendBW steht in den Unterlagen nichts, bitte beim KVV nachfragen (0721 6107-5885).</li>
+        <li><b>Fristen:</b> Jahres- und Halbjahreskarte: gesammelt nach jedem Gültigkeitsmonat, Vorfälle höchstens zwei Monate alt; danach richten sich die Resttage oben. Monatskarte: bis einen Monat nach Ablauf der Karte. Taxi und Co.: zwei Wochen. Für das Deutschlandticket nennen die Unterlagen keine eigene Frist.</li>
+        <li><b>Ausgeschlossen:</b> Streik, Bombendrohung, besondere Wetterereignisse, rechtzeitig angekündigte Sperrungen, eigenes Verschulden. Ob ein Ausschluss greift, entscheidet der KVV.</li>
+        <li>Quellen: <a href="https://www.kvv.de/fileadmin/user_upload/kvv/Dateien/Formulare/KVV-Formular_Mobilitaets-und-Puenktlichkeitsgarantie_bf.pdf" target="_blank" rel="noopener">Antrag mit Beförderungsbedingungen § 19</a>, <a href="https://www.kvv.de/fileadmin/user_upload/kvv/Dateien/Flyer/KVV_Flyler_Mobilitaets-und_Puenktlichkeitsgarantie_bf.pdf" target="_blank" rel="noopener">Flyer (Oktober 2025)</a>, <a href="https://www.avg.info/unternehmen/rechtliche-hinweise/fahrgastrechte-im-eisenbahnverkehr.html" target="_blank" rel="noopener">Fahrgastrechte der AVG</a>. Gelesen am 19.12.2026, ohne Gewähr.</li>
+      </ul>
+    </details>
+  </section>
 
   <section class="card">
     <h2>Probleme je Tag</h2>
@@ -267,6 +321,7 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
       <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
       <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer.</li>
       <li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Min archiviert und über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Sie ändern nie die Einstufung einer Fahrt. Die Ursache ist die Angabe der AVG, per Stichwort gruppiert. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Vorlauf ab dem ersten Abruf mit der Meldung; „≥“ = Meldung bestand schon vor Beginn der Archivierung.</li>
+      <li><b>Mögliche Erstattungsfälle</b> (öffentliche Fassung): Fahrten mit mindestens 30 Min Verspätung sowie Ausfälle, nach denen die nächste gefahrene Bahn gleicher Richtung erst mindestens 30 Min nach der Soll-Abfahrt fuhr. Gemessen wird in Jöhlingen, der KVV prüft die Verspätung am Ziel. Ob die nächste Bahn am gewünschten Ziel hält, ist nicht berücksichtigt. Liegt eine unklare Fahrt dazwischen, zählt der Fall nicht mit.</li>
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
     </ul>
   </section>
@@ -332,6 +387,18 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
   <p class="foot">Private Messung von Ralf Schmid, kein offizielles Angebot von KVV oder AVG. Datenquelle: Echtzeit-Fahrplanauskunft (EFA) des KVV und Verkehrsmeldungen der AVG, eigene Auswertung. · <a href="https://www.ralf-schmid.de/privacy-policy/">Impressum und Datenschutz</a><span id="fbFootLink" hidden> · <a href="#feedback">Rückmeldung</a></span></p>
 </div>
 <div class="tip" id="tip" role="tooltip"></div>
+<dialog class="dlg" id="clDlg" aria-labelledby="clTitle">
+  <h2 id="clTitle">Antrag vorbereiten</h2>
+  <p class="note">Nur stellen, wenn du mit dieser Fahrt unterwegs warst oder sein wolltest. Das KVV-Formular lässt sich nicht vorausfüllen, deshalb hier die Angaben zum Kopieren. Deine Eingaben bleiben in diesem Browser.</p>
+  <label>Deine Zielhaltestelle <input id="clZiel" maxlength="80" autocomplete="off"></label>
+  <label>Deine Verspätung am Ziel in Minuten <input id="clMin" type="number" min="0" max="600" inputmode="numeric"></label>
+  <p class="warn" id="clWarn" role="status"></p>
+  <dl id="clData"></dl>
+  <p class="note">Bereithalten: Foto oder PDF der Fahrkarte, IBAN, Anschrift. Nur beim KVV eingeben, nicht hier.</p>
+  <div class="actions"><button type="button" id="clClose">Schließen</button>
+    <a class="cta" href="https://www.kvv.de/service/kontakt/kontaktformular-garantie.html" target="_blank" rel="noopener">KVV-Formular öffnen ↗</a></div>
+  <p class="small" id="clMsg" role="status"></p>
+</dialog>
 </div>
 
 <script>
@@ -745,6 +812,63 @@ function downloadCsv() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/* ---------- Erstattungsfaelle (berechnet in web.claims) ---------- */
+const EXCL = new Set(["Streik", "extern (Einsatz, Wetter, Unfall)", "Infrastruktur/Bau"]);
+const deDate = iso => iso.split("-").reverse().join(".");
+function claimHints(r) {
+  const h = [];
+  if (r.unsure) h.push("Wartezeit unsicher: dazwischen liegt eine Fahrt ohne klare Messung, zählt nicht mit");
+  else if (r.wait < 30) h.push("zählt nicht mit; Anspruch nur denkbar, wenn die nächste Bahn nicht an deinem Ziel hält");
+  if (Math.max(r.wait, r.delay ?? 0) >= 60) h.push("ab 60 Min am Ziel: Bahn-Fahrgastrechte als Alternative");
+  if (r.avg && EXCL.has(r.avg.cause)) h.push("Ursache kann die Garantie ausschließen");
+  return h.join(" · ");
+}
+function renderClaims() {
+  if (!window.KVV_SRC || !EMBED || !EMBED.claims) return;
+  const dir = $("fDir").value, line = $("fLine").value, today = berlinToday();
+  const rest = r => Math.round((new Date(r.frist) - new Date(today)) / 864e5);
+  const rs = EMBED.claims.filter(r => rest(r) >= 0 && (!dir || r.dirc === dir) && (!line || r.line === line)).reverse();
+  const n = rs.filter(r => r.wait >= 30 && !r.unsure).length;
+  $("claims").hidden = false;
+  $("clNote").textContent = `${pl(n, "Fahrt", "Fahrten")} in den letzten zwei Monaten (Messung seit ${deDate(EMBED.meta.von)}), bei ${n === 1 ? "der" : "denen"} die nächste Bahn erst mindestens 30 Min nach der geplanten Abfahrt in Jöhlingen fuhr. ` +
+    "Für die Erstattung zählt deine Verspätung am Ziel; ob sie gezahlt wird, entscheidet der KVV. Richtung und Linie folgen dem Filter oben, der Zeitraum nicht.";
+  if (!rs.length) { $("tbClaims").innerHTML = '<div class="empty">Keine Fälle in dieser Auswahl.</div>'; return; }
+  table($("tbClaims"), ["Fahrt", "Linie, Ziel", "Grund", "Nächste Bahn", "Wartezeit", "Ursache laut AVG", "Resttage bis 2-Monats-Frist", "Hinweis", "Antrag"], rs.map((r, i) => [
+    `${WD[r.wd]} ${dayLabel(r.day)} ${r.t}`, `${esc(r.line)} ${esc(r.ziel)}`, r.delay == null ? esc(r.state) : `+${r.delay} Min`,
+    `${r.next.t} ${esc(r.next.line)}`, r.wait + " Min", `<span title="${esc(r.avg.subject)}">${esc(avgLabel(r.avg))}</span>`,
+    `<span><b>${pl(rest(r), "Tag", "Tage")}</b><br><span class="small">bis ${deDate(r.frist)}</span></span>`, esc(claimHints(r)),
+    `<button type="button" class="cta" data-i="${i}" aria-label="Antrag vorbereiten: ${deDate(r.day)}, ${r.t} Uhr, ${esc(r.line)}">Antrag</button>`]), [4]);
+  $("tbClaims").querySelectorAll("button").forEach(b => b.onclick = () => openClaim(rs[b.dataset.i]));
+}
+function claimText(r, ziel, min) {
+  const was = r.delay != null ? `hatte laut KVV-Echtzeitauskunft ${r.delay} Min Verspätung` :
+    r.state === "Ausfall (gemeldet)" ? "ist laut KVV-Echtzeitauskunft ausgefallen" :
+    r.state === "verschwunden" ? "verschwand vor der Abfahrt ohne Ausfallmeldung aus der KVV-Echtzeitauskunft" : "erschien nicht in der KVV-Echtzeitauskunft";
+  return `Die ${r.line}${r.zug ? ` (Zugnummer ${r.zug})` : ""} nach ${r.ziel}, planmäßig ${r.t} Uhr ab Jöhlingen am ${deDate(r.day)}, ${was}.` +
+    (r.unsure || (r.delay != null && r.next.t === addMin(r.t, r.delay)) ? "" : ` Die nächste Bahn dieser Richtung fuhr um ${r.next.t} Uhr (${r.next.line} nach ${r.next.ziel}).`) +
+    (min ? ` Mein Ziel${ziel ? " " + ziel : ""} erreichte ich mit ${min} Min Verspätung.` : "");
+}
+function addMin(t, n) { const m = (Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) + n) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }
+function openClaim(r) {
+  const draw = () => {
+    const ziel = $("clZiel").value.trim(), min = $("clMin").value;
+    $("clWarn").textContent = min && Number(min) < 30 ? "Unter 30 Min am Ziel besteht nach den KVV-Bedingungen kein Anspruch." :
+      Number(min) >= 60 ? "Ab 60 Min kannst du statt der KVV-Garantie die Bahn-Fahrgastrechte nutzen. Beides zusammen geht nicht." : "";
+    const f = [["Grund", "Verspätung im KVV Netz ab 30 Minuten mit Bahn oder Bus", 0], ["Datum", deDate(r.day), 0], ["Linie", r.line, 1],
+      ["Fahrtrichtung", r.ziel, 1], ["Abfahrtszeit", r.t, 0], ["Start", "Jöhlingen", 1], ["Ziel", ziel || "–", ziel ? 1 : 0], ["Beschreibung", claimText(r, ziel, min), 1]];
+    $("clData").innerHTML = f.map(([k, v, c], i) => `<dt>${k}</dt><dd>${esc(v)}</dd><dd>${c ? `<button type="button" data-i="${i}" aria-label="${k} kopieren">Kopieren</button>` : ""}</dd>`).join("");
+    $("clData").querySelectorAll("button").forEach(b => b.onclick = async () => {
+      const [k, v] = f[b.dataset.i];
+      try { await navigator.clipboard.writeText(v); $("clMsg").textContent = k + " kopiert."; }
+      catch (e) { $("clMsg").textContent = "Kopieren hat nicht geklappt, bitte den Text von Hand markieren."; }
+    });
+  };
+  $("clZiel").value = $("clMin").value = $("clMsg").textContent = "";
+  $("clZiel").oninput = $("clMin").oninput = draw;
+  draw(); $("clDlg").showModal();
+}
+$("clClose").onclick = () => $("clDlg").close();
+
 /* ---------- Hinweise ---------- */
 function renderNotices() {
   const seen = new Set(), ns = DATA.notices.filter(n => { const k = n.subj + "|" + n.sub; return !seen.has(k) && seen.add(k); });
@@ -774,7 +898,7 @@ function renderAll() {
   const m = DATA.meta, last = addDays(m.bis, -1);
   $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
     `${pl(rows.length, "Fahrt", "Fahrten")} in der Auswahl · Stand ${m.stand}` + (EMBED && !window.KVV_SRC ? " · Export" : "");
-  renderKpis(rows); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
+  renderKpis(rows); renderClaims(); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
 }
 function rangeDates() {
   const v = $("fRange").value;
