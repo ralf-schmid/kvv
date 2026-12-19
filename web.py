@@ -8,6 +8,7 @@ Die Klassifikation kommt aus dem Gold-Layer (gold.py), also aus derselben Logik 
 Aggregation, Filter und Konfidenzintervalle rechnet die Seite im Browser.
 """
 import argparse
+import calendar
 import datetime as dt
 import json
 import os
@@ -25,6 +26,47 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(HERE, "web", "dashboard.html")
 MAX_DAYS = 800
 DB = None  # Pfad zur DB; None = Standard (DATA_DIR/bahn.sqlite)
+
+
+CLAIM_MIN = 30  # KVV-Mobilitaets- und Puenktlichkeitsgarantie: mindestens 30 Min (Befoerderungsbedingungen Par. 19)
+
+
+def two_months_later(day):
+    y, m = divmod(day.year * 12 + day.month - 1 + 2, 12)
+    return dt.date(y, m + 1, min(day.day, calendar.monthrange(y, m + 1)[1]))
+
+
+def claims(trips):
+    """Moegliche Erstattungsfaelle: Verspaetung ab 30 Min oder Ausfall mit mindestens 30 Min Wartezeit.
+
+    wait = Minuten von der Soll-Abfahrt bis zur naechsten tatsaechlich gefahrenen Bahn gleicher Richtung.
+    unsure = dazwischen liegt eine unklare Fahrt, die Wartezeit kann also kuerzer gewesen sein.
+    Aendert die Einstufung der Fahrten nicht. Die Verspaetung am Ziel kennt die Messung nicht.
+    """
+    dep = lambda t: t["soll"] + (t["final_delay"] or 0) * 60
+    out = []
+    for t in trips:
+        late = t["state"] == "gefahren" and (t["final_delay"] or 0) >= CLAIM_MIN
+        if not (late or t["state"] in rep.CANC):
+            continue
+        same = [u for u in trips if u["dirc"] == t["dirc"]]
+        nxt = min((u for u in same if u["state"] == "gefahren" and dep(u) >= t["soll"]), key=dep, default=None)
+        if nxt is None:
+            continue
+        wait = (dep(nxt) - t["soll"]) // 60
+        if not late and wait < CLAIM_MIN:
+            continue
+        unsure = any((u["state"].startswith("unklar") or u["state"] == "ohne Echtzeit")
+                     and t["soll"] <= u["soll"] < dep(nxt) for u in same)
+        s = dt.datetime.fromtimestamp(t["soll"], c.TZ)
+        out.append(dict(
+            day=t["day"], t=s.strftime("%H:%M"), wd=s.weekday(), line=(t["line"] or "").replace(" ", ""),
+            dirc=t["dirc"] or "", ziel=t["direction"] or "", zug=t["train_num"] or "", state=t["state"],
+            delay=t["final_delay"], avg=t["avg"], wait=wait, unsure=unsure,
+            next=dict(t=dt.datetime.fromtimestamp(dep(nxt), c.TZ).strftime("%H:%M"),
+                      line=(nxt["line"] or "").replace(" ", ""), ziel=nxt["direction"] or ""),
+            frist=two_months_later(s.date()).isoformat()))
+    return out
 
 
 def payload(con, d0, d1, now=None):
@@ -65,7 +107,7 @@ def payload(con, d0, d1, now=None):
     return dict(meta=dict(stop_id=c.STOP_ID, von=d0.isoformat(), bis=d1.isoformat(), offsets=rep.OFFSETS,
                           stand=dt.datetime.fromtimestamp(now, c.TZ).strftime("%d.%m.%Y %H:%M"),
                           version=rep.CLASSIFY_VERSION),
-                days=days, trips=out, notices=notices, avg_notices=avg_notices,
+                days=days, trips=out, notices=notices, avg_notices=avg_notices, claims=claims([t for t in trips if t["soll"] >= now - 63 * 86400]),
                 ticker=dict(n=tp[0] or 0, ok=tp[1] or 0))
 
 

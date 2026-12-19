@@ -63,6 +63,13 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - Beim Testen gefunden und behoben: Eine Meldung mit Zugliste wurde über die Linie auf andere Züge übertragen; Stichwort „Brand“ traf „Willy-Brandt-Platz“.
 - Offen: Ob die Fahrplanauskunft (`lineInfos`, Tabelle `notices`) dieselben Meldungen trägt, lässt sich mit den Rohdaten auf der NAS prüfen; ein Abgleich beider Quellen wäre eine weitere Gegenprobe.
 
+## Erweiterung 19.12.2026: Mögliche Erstattungsfälle (KVV-Garantie)
+- **Ziel:** Fahrgästen zeigen, für welche Fahrten ein Antrag auf die KVV-Mobilitäts- und Pünktlichkeitsgarantie (§ 19 Beförderungsbedingungen, ab 30 Min am Ziel) denkbar ist. Nur in der öffentlichen Fassung.
+- **Regel (`web.claims`):** gelistet werden Verspätungen ab 30 Min und Ausfälle mit mindestens 30 Min Wartezeit bis zur nächsten gefahrenen Bahn gleicher Richtung. Gezählt wird nur ab 30 Min Wartezeit und ohne unklare Fahrt dazwischen. Die Einstufung (`classify`) bleibt unverändert, der Wochenbericht auch.
+- **Formular:** Das KVV-Formular nimmt keine Werte per URL an (getestet 19.12.2026). Daher Kopierfelder und Link. Verworfen: PDF im Browser füllen, weil Name und IBAN dann auf unserer Seite eingegeben würden.
+- **Grenzen:** gemessen wird in Jöhlingen, nicht am Ziel; Halte der nächsten Bahn sind nicht berücksichtigt. Regeln und Beträge stehen fest im HTML und müssen bei neuen KVV-Bedingungen von Hand angepasst werden.
+- **Offen:** Garantie für das D-Ticket JugendBW und Frist beim Deutschlandticket beim KVV erfragen.
+
 ## Roadmap (offen)
 1. Nach 1–2 Tagen Livedaten: Status-Werte prüfen, Klassifikation ggf. anpassen.
 2. Grafana-Dashboard auf SQLite/Postgres (bestehender Stack) – durch `web.py` weitgehend abgedeckt.
