@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Oeffentliche Fassung: Dashboard und Daten per FTPS hochladen (ralf-schmid.de/kvv).
 
-Alle PUBLISH_SEC (Standard 4 Std.) entstehen zwei Dateien:
+Alle PUBLISH_SEC (Standard 5 Min) entstehen zwei Dateien:
   index.html  das Dashboard, laedt data.json nach (window.KVV_SRC)
   data.json   derselbe Datensatz wie /api/data, ab Messbeginn bis jetzt
 
@@ -29,8 +29,8 @@ HOST = os.environ.get("FTP_HOST", "ftpserver.capps.dtcloud.de")
 PORT = int(os.environ.get("FTP_PORT", "2221"))
 USER = os.environ.get("FTP_USER", "")
 PASS = os.environ.get("FTP_PASS", "")
-EVERY = int(os.environ.get("PUBLISH_SEC", str(4 * 3600)))
-RETRY = 900  # nach Fehlschlag frueher erneut versuchen
+EVERY = int(os.environ.get("PUBLISH_SEC", "300"))
+RETRY = 900  # nach Fehlschlag spaetestens nach 15 Min erneut versuchen
 STALE_SEC = 1800  # so lange ohne erfolgreichen Abruf: Collector gilt als ausgefallen
 SRC = "data.json"
 FEEDBACK_URL = os.environ.get("FEEDBACK_URL", "")  # Formular-Dienst (feedback.py); leer = kein Formular

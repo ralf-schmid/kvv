@@ -64,7 +64,7 @@ services:
     volumes:
       - ./data:/data
     environment:
-      PUBLISH_SEC: "14400"              # alle 4 Std.
+      PUBLISH_SEC: "300"                # alle 5 Min
       MESSBEGINN: "2026-12-16"          # wie bei web
       FTP_USER: "${KVV_FTP_USER:-}"     # Zugang in .env; ohne Zugang bleibt der Dienst untaetig
       FTP_PASS: "${KVV_FTP_PASS:-}"
