@@ -679,17 +679,20 @@ function renderWeek(rows) {
 function renderRateBars(host, rows, key, label) {
   const g = new Map();
   for (const r of rows) (g.get(r[key]) || g.set(r[key], []).get(r[key])).push(r);
-  const bars = [...g.keys()].sort((a, b) => a - b).map(k => ({k, a: agg(g.get(k))})).filter(b => b.a.base > 0);
-  if (!bars.length) { host.innerHTML = '<p class="empty">Keine gewerteten Fahrten.</p>'; return; }
+  const ks = [...g.keys()], k0 = Math.min(...ks), k1 = Math.max(...ks);
+  // lueckenlos von erster bis letzter Stunde bzw. Wochentag; ohne gewertete Fahrten bleibt der Platz leer (wie Grafana)
+  const bars = Array.from({length: ks.length ? k1 - k0 + 1 : 0}, (_, i) => ({k: k0 + i, a: agg(g.get(k0 + i) || [])}));
+  if (!bars.some(b => b.a.base > 0)) { host.innerHTML = '<p class="empty">Keine gewerteten Fahrten.</p>'; return; }
   const W = Math.max(220, host.clientWidth || 520), H = 220, L = 40, R = 4, T = 10, B = 22;
   const s = svgIn(host, W, H);
-  const max = niceMax(Math.max(10, ...bars.map(b => b.a.prob_pct)));
+  const max = niceMax(Math.max(10, ...bars.map(b => b.a.prob_pct ?? 0)));
   yAxis(s, L, W - R, H - B, T, max, " %");
   const bw = (W - L - R) / bars.length, every = Math.ceil(30 / bw);
   bars.forEach((b, i) => {
-    const x = L + i * bw, h = (H - B - T) * b.a.prob_pct / max;
+    const x = L + i * bw, h = b.a.base ? (H - B - T) * b.a.prob_pct / max : 0;
     el("path", {d: barPath(x + bw * 0.15, H - B - h, bw * 0.7, h, true), fill: css("--s1")}, s);
     if (i % every === 0) { const t = el("text", {x: x + bw / 2, y: H - 6, "text-anchor": "middle", class: "tick"}, s); t.textContent = label(b.k); }
+    if (!b.a.base) return;
     const hr = el("rect", {x, y: T, width: bw, height: H - B - T, fill: "transparent"}, s);
     hit(hr, () => `<b>${label(b.k, true)}</b>` + row("gewertet", b.a.base) + row("Ausfall oder ≥3 Min", b.a.prob) +
       row("Anteil", fmt(b.a.prob_pct, 1, " %")) + row("95-%-KI", fmtCi(b.a.prob_ci)) + row("davon Ausfall", b.a.canc));
