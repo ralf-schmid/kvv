@@ -687,7 +687,7 @@ function renderRateBars(host, rows, key, label) {
   const s = svgIn(host, W, H);
   const max = niceMax(Math.max(10, ...bars.map(b => b.a.prob_pct ?? 0)));
   yAxis(s, L, W - R, H - B, T, max, " %");
-  const bw = (W - L - R) / bars.length, every = Math.ceil(30 / bw);
+  const bw = (W - L - R) / bars.length, every = Math.ceil(16 / bw);
   bars.forEach((b, i) => {
     const x = L + i * bw, h = b.a.base ? (H - B - T) * b.a.prob_pct / max : 0;
     el("path", {d: barPath(x + bw * 0.15, H - B - h, bw * 0.7, h, true), fill: css("--s1")}, s);
