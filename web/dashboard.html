@@ -74,7 +74,7 @@ button:hover{background:var(--wash)}
 .grid2 .card{margin-bottom:0}
 .grid2>*{min-width:0}
 .grid2{margin-bottom:14px}
-@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}.grid2.avg2{grid-template-columns:minmax(220px,1fr) 2.4fr}}
+@media (min-width:900px){.grid2{grid-template-columns:1fr 1fr}.grid2.avg2{grid-template-columns:minmax(220px,1fr) 2.4fr}.grid2.hw{grid-template-columns:2.4fr minmax(220px,1fr)}}
 .chart{width:100%;position:relative}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin:4px 0 6px}
@@ -254,6 +254,19 @@ ul.meth{font-size:13px;line-height:1.5;padding-left:18px;margin:6px 0}
     <div class="chart" id="chWeek"></div>
     <details><summary>Als Tabelle</summary><div class="scroll" id="tbWeek"></div></details>
   </section>
+
+  <div class="grid2 hw">
+    <section class="card">
+      <h2>Wann es hakt: je Abfahrtsstunde</h2>
+      <p class="note">Anteil „Ausfall oder ≥3 Min“ an den gewerteten Fahrten je Abfahrtsstunde über die Auswahl. Wenige Fahrten je Stunde = unsicher (Anzahl und 95-%-KI im Tooltip).</p>
+      <div class="chart" id="chHour"></div>
+    </section>
+    <section class="card">
+      <h2>… und je Wochentag</h2>
+      <p class="note">Gleiche Quote je Wochentag.</p>
+      <div class="chart" id="chWd"></div>
+    </section>
+  </div>
 
   <div class="grid2">
     <section class="card">
@@ -662,6 +675,27 @@ function renderWeek(rows) {
     weeks.map(w => [dayLabel(w.k), w.a.base, w.a.prob, fmt(w.a.prob_pct, 1, " %"), fmtCi(w.ci)]), [1, 2, 3]);
 }
 
+/* ---------- Quote je Stunde bzw. Wochentag (wie Grafana) ---------- */
+function renderRateBars(host, rows, key, label) {
+  const g = new Map();
+  for (const r of rows) (g.get(r[key]) || g.set(r[key], []).get(r[key])).push(r);
+  const bars = [...g.keys()].sort((a, b) => a - b).map(k => ({k, a: agg(g.get(k))})).filter(b => b.a.base > 0);
+  if (!bars.length) { host.innerHTML = '<p class="empty">Keine gewerteten Fahrten.</p>'; return; }
+  const W = Math.max(220, host.clientWidth || 520), H = 220, L = 40, R = 4, T = 10, B = 22;
+  const s = svgIn(host, W, H);
+  const max = niceMax(Math.max(10, ...bars.map(b => b.a.prob_pct)));
+  yAxis(s, L, W - R, H - B, T, max, " %");
+  const bw = (W - L - R) / bars.length, every = Math.ceil(30 / bw);
+  bars.forEach((b, i) => {
+    const x = L + i * bw, h = (H - B - T) * b.a.prob_pct / max;
+    el("path", {d: barPath(x + bw * 0.15, H - B - h, bw * 0.7, h, true), fill: css("--s1")}, s);
+    if (i % every === 0) { const t = el("text", {x: x + bw / 2, y: H - 6, "text-anchor": "middle", class: "tick"}, s); t.textContent = label(b.k); }
+    const hr = el("rect", {x, y: T, width: bw, height: H - B - T, fill: "transparent"}, s);
+    hit(hr, () => `<b>${label(b.k, true)}</b>` + row("gewertet", b.a.base) + row("Ausfall oder ≥3 Min", b.a.prob) +
+      row("Anteil", fmt(b.a.prob_pct, 1, " %")) + row("95-%-KI", fmtCi(b.a.prob_ci)) + row("davon Ausfall", b.a.canc));
+  });
+}
+
 /* ---------- Heatmap Wochentag x Stunde ---------- */
 const RAMP_L = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
 const RAMP_D = ["#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#519ced", "#84b9f3", "#b6d5f8"];
@@ -898,7 +932,10 @@ function renderAll() {
   const m = DATA.meta, last = addDays(m.bis, -1);
   $("sub").textContent = `Haltestelle Jöhlingen (KVV-ID ${m.stop_id}) · ${dayLabel(m.von)}${m.von.slice(0, 4)} bis ${dayLabel(last)}${last.slice(0, 4)} · ` +
     `${pl(rows.length, "Fahrt", "Fahrten")} in der Auswahl · Stand ${m.stand}` + (EMBED && !window.KVV_SRC ? " · Export" : "");
-  renderKpis(rows); renderClaims(); renderDaily(rows); renderWeek(rows); renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
+  renderKpis(rows); renderClaims(); renderDaily(rows); renderWeek(rows);
+  renderRateBars($("chHour"), rows, "h", (h, long) => long ? `${h}:00–${h}:59` : String(h));
+  renderRateBars($("chWd"), rows, "wd", k => WD[k]);
+  renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
 }
 function rangeDates() {
   const v = $("fRange").value;
