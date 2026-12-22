@@ -164,6 +164,20 @@ python3 -m unittest discover -s tests -v
 - `tests/test_ticker.py`: Parser gegen echte AVG-Seiten vom 16.12.2026 (`tests/fixtures/avg_*.html`), Ursachen-Stichwörter, Abrufpolitik, Zuordnung (Zug, Linie, keine, keine Daten, Meldung nach Abfahrt), Meldung ändert nie die Einstufung, Replay inkl. Vorlauf über Tagesgrenzen, Migration alter DBs.
 - `tests/synth.py`: synthetische EFA-Antworten und AVG-Seiten über den echten Ingest-Pfad (Rohdaten → DB).
 
+### Browser-Tests (Playwright)
+
+Prüfen die gerenderte Seite auf Desktop und Handy, hell und dunkel: Darstellung, Achsenbeschriftung, leere Stunden, Diagrammwerte gegen die Quelle (nachgerechnet mit `report.agg_row`), Animation beim Hereinscrollen, Konsole, Alter der Daten, schneller Filterwechsel. Node wird nur dafür gebraucht, nicht im Betrieb.
+
+```bash
+cd e2e && npm ci && npx playwright install chromium
+npm test                  # synthetische Messung, ohne Netz
+npm run test:nas          # NAS (Port 8091)
+npm run test:live         # öffentliche Seite, Sollwerte von der NAS (nur im Heimnetz)
+python3 mutants.py        # Gegenprobe: baut je Anforderung einen Fehler ein, der passende Test muss anschlagen
+```
+
+Screenshots liegen danach in `e2e/shots/`. Der User-Agent enthält „bot“, damit die Läufe in Grafana nicht als Besucher zählen.
+
 ## Bekannte Grenzen
 
 - Die Verspätung ist die **letzte Prognose**, keine gemessene Ist-Abfahrt. Das steht auch im Bericht.

@@ -1,0 +1,12 @@
+{
+  "name": "kvv-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:nas": "BASE_URL=http://nas.fritz.box:8091/ playwright test",
+    "test:live": "BASE_URL=https://www.ralf-schmid.de/kvv/ SOURCE=http://nas.fritz.box:8091/ playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
