@@ -106,11 +106,11 @@ def _as_list(x):
     return x if isinstance(x, list) else [x]
 
 
-def _is_cancelled(status, delay_raw, item):
-    s = (status or "").upper()
-    if "CANCEL" in s:
-        return True
-    if str(delay_raw) == "-9999":
+def _is_cancelled(status, item):
+    """TRIP_CANCELLED = ganze Fahrt, DEPARTURE_CANCELLED (nur in realtimeStatus) = Halt hier entfaellt.
+
+    delay=-9999 allein zaehlt nicht: kam in den Rohdaten nur zusammen mit einem der beiden Kennzeichen vor."""
+    if "CANCEL" in f"{status} {item.get('realtimeStatus')}".upper():
         return True
     for a in _as_list(item.get("attrs")):
         if "CANCEL" in str(a.get("name", "")).upper() or "CANCEL" in str(a.get("value", "")).upper():
@@ -147,7 +147,7 @@ def parse_departures(j, poll_ts):
             continue
         has_rt = 1 if (real is not None and str(sl.get("realtime", "0")) == "1") else 0
         delay_raw = sl.get("delay")
-        cancelled = _is_cancelled(status, delay_raw, it)
+        cancelled = _is_cancelled(status, it)
         if real is not None:
             delay_min = int(round((real - soll) / 60))
         elif delay_raw not in (None, "", "-9999"):

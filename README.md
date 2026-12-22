@@ -90,7 +90,7 @@ sudo docker compose logs publish --tail 5           # "hochgeladen: data.json �
 
 `docker compose up -d` startet zusätzlich `bahn-web` auf Port 8080 (nur im Heimnetz, ohne Login, nur lesend). Ist 8080 belegt: `echo WEB_PORT_HOST=8091 > .env` im Projektordner, dann `docker compose up -d` (die `.env` ist nicht versioniert). Sie zeigt:
 
-- Problemquote mit Anteilsbalken (unter 3 Min, 3–5 Min, ab 6 Min, Ausfall) und Kennzahlen mit 95-%-Konfidenzintervall (Wilson), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
+- Problemquote mit Anteilsbalken (unter 3 Min, 3–5 Min, ab 6 Min, Ausfall) und Kennzahlen mit 95-%-Konfidenzintervall (Wilson, ab 5 Messtagen dazu ein vorsichtigeres „nach Tagen“), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
 - Bildfahrplan: jede einzelne Fahrt der letzten 7 Tage der Auswahl nach Uhrzeit und Richtung
 - Probleme je Tag (gestapelt: 3–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Problemquote je Abfahrtsstunde und je Wochentag, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
 - Ausfälle gegen Verkehrsmeldungen der AVG: Anteil mit Meldung, Ursache laut AVG, Ausfälle ohne Meldung, Liste der Meldungen zu den eigenen Linien
@@ -158,11 +158,13 @@ python3 -m unittest discover -s tests -v
 - `tests/simulate.py` / `test_simulation.py`: End-to-End mit synthetischen Szenarien (pünktlich, Verspätung wächst, Ausfall spät gemeldet, zurückgenommene Ausfallmeldung, verschwunden, nie gelistet, Messlücke, Messlücke bei verspäteter Fahrt, Zugnummer fehlt im Soll, Tag ohne Soll).
 - `tests/test_classify.py`: Invariantentest – eine gefahrene Fahrt wird bei keiner Lage und Länge einer Messlücke (Sweep über Verspätung 0–45 Min) als Ausfall gezählt; dazu Einheitentests der Hilfsfunktionen.
 - `tests/test_run_reports.py`: Wochenplanung und Nachholen eines verpassten Berichts.
-- `tests/test_pipeline.py`: Lücke über Mitternacht/Wochengrenze, Tagespartitionen == Gesamtzeitraum, Replay (identisch, manipulierte DB, fehlende Rohdaten), Wilson-Referenzwerte.
+- `tests/test_pipeline.py`: Lücke über Mitternacht/Wochengrenze, Tagespartitionen == Gesamtzeitraum, Replay (identisch, manipulierte DB, fehlende Rohdaten), Wilson-Referenzwerte, Intervall nach Tagen.
 - `tests/test_web.py`: API, Fehlerfälle, sicheres Einbetten im Export.
 - `tests/test_publish.py`: öffentliche Fassung (nur abgefahrene Fahrten, Seite lädt Daten nach, Upload atomar per `.tmp` + Umbenennen).
 - `tests/test_ticker.py`: Parser gegen echte AVG-Seiten vom 16.12.2026 (`tests/fixtures/avg_*.html`), Ursachen-Stichwörter, Abrufpolitik, Zuordnung (Zug, Linie, keine, keine Daten, Meldung nach Abfahrt), Meldung ändert nie die Einstufung, Replay inkl. Vorlauf über Tagesgrenzen, Migration alter DBs.
 - `tests/synth.py`: synthetische EFA-Antworten und AVG-Seiten über den echten Ingest-Pfad (Rohdaten → DB).
+
+Bei jedem Pull Request und auf `main` laufen Unit- und Browser-Tests auf GitHub (`.github/workflows/tests.yml`).
 
 ### Browser-Tests (Playwright)
 
@@ -182,7 +184,7 @@ Screenshots liegen danach in `e2e/shots/`. Der User-Agent enthält „bot“, da
 
 - Die Verspätung ist die **letzte Prognose**, keine gemessene Ist-Abfahrt. Das steht auch im Bericht.
 - Der EFA-Endpunkt ist inoffiziell und kann sich ändern. Stabile Alternative: EFA-JSON/TRIAS von MobiData BW (Zugang prüfen).
-- Wie das System einen Ausfall kennzeichnet (`realtimeTripStatus`), war am Entwicklungstag nicht live zu beobachten. Die Erkennung ist breit angelegt (`CANCEL` im Status, `delay=-9999`, Attribute); unbekannte Status-Werte werden in `status_seen` gezählt und im Bericht aufgelistet. **Nach dem ersten Ausfall prüfen, was dort steht.**
+- Einen Ausfall kennzeichnet das System mit `TRIP_CANCELLED` (ganze Fahrt) oder `DEPARTURE_CANCELLED` im Feld `realtimeStatus` (nur der Halt in Jöhlingen, z. B. bei Umleitung oder Teilausfall). Beides zählt als Ausfall, weil in Jöhlingen niemand einsteigen kann. `delay=-9999` ohne Kennzeichen zählt nicht; in den Rohdaten vom 15. bis 22.12.2026 kam das nie vor. Werte von `realtimeTripStatus` werden in `status_seen` gezählt und im Bericht aufgelistet.
 - Jöhlingen West wird bewusst nicht erfasst (rund 500 m entfernt, gerade Strecke).
 - Die AVG-Meldungsseite ist HTML ohne Schnittstelle. Baut die AVG sie um, protokolliert `ticker_polls` Fehl-Abrufe („Seitenstruktur unbekannt“) statt leerer Listen, und der Bericht nennt die Abrufquote unter „Datenqualität“. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt meinen; solche Fahrten bleiben `gefahren` und werden gesondert gezählt.
 
