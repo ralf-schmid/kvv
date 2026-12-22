@@ -197,7 +197,7 @@ def build():
          '  |> map(fn: (r) => ({Ursache: r.ursache, "Ausfälle": r._value}))\n')
     P.append((barchart("Ausfälle nach Ursache laut AVG", q, "Ursache",
                        "Gemessene Ausfälle (alle Richtungen) mit zugeordneter AVG-Meldung, Ursache per Stichwort; "
-                       "dazu Ausfälle ohne Meldung. Meldungen ändern nie die Einstufung einer Fahrt.",
+                       "dazu Ausfälle ohne Meldung und getrennt die der DB-Züge. Meldungen ändern nie die Einstufung einer Fahrt.",
                        unit="none", decimals=0, horizontal=True), 6, 8))
 
     # ---------------------------------------------------------- Messung

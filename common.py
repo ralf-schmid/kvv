@@ -1,5 +1,6 @@
 """Gemeinsame Funktionen: Konfiguration, Datenbank, Parser fuer EFA-JSON (KVV)."""
 import os
+import re
 import sqlite3
 import datetime as dt
 from zoneinfo import ZoneInfo
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS obs (
   poll_id INTEGER NOT NULL, ts INTEGER NOT NULL, trip_key TEXT NOT NULL,
   soll INTEGER NOT NULL, real INTEGER, delay_min INTEGER, status TEXT,
   cancelled INTEGER NOT NULL DEFAULT 0, line TEXT, direction TEXT, dirc TEXT,
-  train_num TEXT, platform TEXT, mot TEXT, has_rt INTEGER NOT NULL DEFAULT 0);
+  train_num TEXT, platform TEXT, mot TEXT, has_rt INTEGER NOT NULL DEFAULT 0, grund TEXT);
 CREATE INDEX IF NOT EXISTS ix_obs_trip ON obs(trip_key, ts);
 CREATE INDEX IF NOT EXISTS ix_obs_soll ON obs(soll);
 
@@ -75,7 +76,7 @@ CREATE INDEX IF NOT EXISTS ix_avg_trains_num ON avg_notice_trains(train_num);
 """
 
 # Spalten, die nach der ersten Inbetriebnahme dazukamen (CREATE TABLE IF NOT EXISTS ergaenzt sie nicht)
-MIGRATIONS = [("trips", "avg", "TEXT")]
+MIGRATIONS = [("trips", "avg", "TEXT"), ("obs", "grund", "TEXT")]
 
 
 def connect(path=None):
@@ -116,6 +117,16 @@ def _is_cancelled(status, item):
         if "CANCEL" in str(a.get("name", "")).upper() or "CANCEL" in str(a.get("value", "")).upper():
             return True
     return False
+
+
+# Hinweise der Auskunft sind reiner Text ohne Typ: Ausstattung, Einlasshinweise und Platzhalter sind kein Grund
+KEIN_GRUND = re.compile(r"Klimaanlage|WLAN|Stufenlos|Niederflur|Fahrrad|Rollstuhl|barrierefrei|Fahrtziel|nähere Informationen", re.I)
+
+
+def _grund(sl):
+    """Grund laut Fahrplanauskunft im Wortlaut, z. B. "Kurzfristiger Personalausfall"; None, wenn keiner genannt ist."""
+    texte = [str(h.get("content") or "").strip() for h in _as_list(sl.get("hints"))]
+    return "; ".join(t for t in texte if t and not KEIN_GRUND.search(t)) or None
 
 
 def parse_departures(j, poll_ts):
@@ -165,7 +176,7 @@ def parse_departures(j, poll_ts):
                 status=status, cancelled=1 if cancelled else 0, line=line,
                 direction=sl.get("direction"), dirc=dirc, train_num=train,
                 platform=it.get("platformName") or it.get("platform") or "", mot=mot,
-                has_rt=has_rt,
+                has_rt=has_rt, grund=_grund(sl),
             )
         )
     return obs, notices, statuses

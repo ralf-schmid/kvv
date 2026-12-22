@@ -105,11 +105,11 @@ def store_poll(con, ts, ok, http, dur, n, err, obs=(), notices=(), statuses=()):
     pid = cur.lastrowid
     con.executemany(
         "INSERT INTO obs(poll_id,ts,trip_key,soll,real,delay_min,status,cancelled,line,direction,"
-        "dirc,train_num,platform,mot,has_rt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "dirc,train_num,platform,mot,has_rt,grund) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             (pid, o["ts"], o["trip_key"], o["soll"], o["real"], o["delay_min"], o["status"],
              o["cancelled"], o["line"], o["direction"], o["dirc"], o["train_num"], o["platform"],
-             o["mot"], o["has_rt"])
+             o["mot"], o["has_rt"], o["grund"])
             for o in obs
         ],
     )

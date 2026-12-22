@@ -21,7 +21,7 @@ from email.message import EmailMessage
 import common as c
 import ticker
 
-CLASSIFY_VERSION = 3   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (3: AVG-Meldungen)
+CLASSIFY_VERSION = 4   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (4: DB-Zuege getrennt)
 MARGIN_SEC = 3 * 3600  # Polls vor/nach dem Zeitraum fuer die Lueckenpruefung an den Raendern
 Z95 = 1.959964         # 95-%-Konfidenzniveau
 MIN_TAGE = 5           # darunter laesst sich die Streuung zwischen den Tagen nicht sinnvoll schaetzen
@@ -150,6 +150,7 @@ def classify(trip, obs, gaps):
         r["state"] = "Ausfall (gemeldet)"
         r["first_cancel_ts"] = obs[i]["ts"]
         r["cancel_lead_min"] = round((soll - obs[i]["ts"]) / 60, 1)
+        r["grund"] = next((o["grund"] for o in reversed(obs[i:]) if o.get("grund")), None)
     else:
         if any(o["cancelled"] for o in obs):
             r["note"] = "zwischenzeitlich als Ausfall gemeldet, Meldung zurueckgenommen; "
@@ -208,9 +209,10 @@ def agg_row(rows):
 
 
 def avg_row(rows):
-    """Gemessene Ausfaelle gegen die Verkehrsmeldungen der AVG (Spiegel: avgAgg in dashboard.html)."""
-    canc = [x for x in rows if x["state"] in CANC]
+    """Gemessene Ausfaelle der AVG gegen ihre Verkehrsmeldungen, Zuege der DB getrennt (Spiegel: avgAgg in dashboard.html)."""
     lv = lambda x: (x.get("avg") or {}).get("level")
+    canc = [x for x in rows if x["state"] in CANC and lv(x) != "DB"]
+    db = [x for x in rows if x["state"] in CANC and lv(x) == "DB"]
     hit = [x for x in canc if lv(x) in ("Zug", "Linie")]
     return dict(
         ausfall=len(canc), mit_meldung=len(hit), zug=sum(1 for x in hit if lv(x) == "Zug"),
@@ -220,6 +222,7 @@ def avg_row(rows):
         kurz=sum(1 for x in hit if 0 <= x["avg"]["lead_min"] < 60),
         ursachen=dict(Counter(x["avg"]["cause"] for x in hit).most_common()),
         gefahren_trotz=sum(1 for x in rows if x["state"] == "gefahren" and lv(x) == "Zug"),
+        db=len(db), db_gruende=dict(Counter(x["avg"].get("grund") or "kein Grund genannt" for x in db).most_common()),
     )
 
 
@@ -229,6 +232,8 @@ def avg_label(a):
         return "Meldungslage unbekannt"
     if a["level"] == "keine":
         return "keine Meldung"
+    if a["level"] == "DB":
+        return f"DB: {a.get('grund') or 'keine Angabe'}"
     lead = a["lead_min"]
     dur = lambda m: f"{round(m / 60)} Std." if m >= 120 else f"{m} Min"
     when = (f"{'≥' if a.get('lead_ge') else ''}{dur(lead)} vorher" if lead >= 0 else f"{dur(-lead)} nach Abfahrt")
@@ -312,7 +317,7 @@ def build(con, d0, d1, school_only=False, now=None):
                 f"SELECT trip_key,soll,line,direction,dirc,train_num,mot FROM soll WHERE soll>=? AND soll<? AND mot IN ({q})",
                 (t0, t1) + mots)}
     obs = defaultdict(list)
-    cols = "trip_key,ts,soll,real,delay_min,status,cancelled,line,direction,dirc,train_num,platform,mot,has_rt"
+    cols = "trip_key,ts,soll,real,delay_min,status,cancelled,line,direction,dirc,train_num,platform,mot,has_rt,grund"
     for r in con.execute(f"SELECT {cols} FROM obs WHERE soll>=? AND soll<? ORDER BY ts", (t0, t1)):
         o = dict(zip(cols.split(","), r))
         obs[o["trip_key"]].append(o)
@@ -370,7 +375,7 @@ def write_outputs(data, d0, d1, outdir):
         w = csv.writer(f, delimiter=";")
         w.writerow(["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis",
                     "Verspaetung_Min", "Ausfall_Vorlauf_Min", "Prognose_T-30", "T-15", "T-10", "T-5", "T-2",
-                    "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min"])
+                    "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "DB_Grund"])
         for r in res:
             w.writerow([r["day"].isoformat(), WD[r["day"].weekday()], dt.datetime.fromtimestamp(r["soll"], c.TZ).strftime("%H:%M"),
                         r["linie"], r["train_num"], r["richtung"], r["direction"], r["state"],
@@ -378,7 +383,8 @@ def write_outputs(data, d0, d1, outdir):
                         "" if r["cancel_lead_min"] is None else str(r["cancel_lead_min"]).replace(".", ","),
                         *[r["esc"].get(o, "") for o in OFFSETS], "ja" if r["school"] else "nein", r["note"],
                         r["avg"].get("id", ""), r["avg"]["level"], r["avg"].get("cause", ""),
-                        "" if "lead_min" not in r["avg"] else ("≥" if r["avg"]["lead_ge"] else "") + str(r["avg"]["lead_min"])])
+                        "" if "lead_min" not in r["avg"] else ("≥" if r["avg"]["lead_ge"] else "") + str(r["avg"]["lead_min"]),
+                        r["avg"].get("grund") or ""])
     # Aggregationen
     def groups_by(keyfn, rows=res, order=None):
         g = defaultdict(list)
@@ -435,7 +441,7 @@ def write_outputs(data, d0, d1, outdir):
     bad = [r for r in res if r["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
     parts.append("<h2>6. Ausfälle im Detail</h2>")
     parts.append(tbl(["Datum", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Erkennung", "Ausfallmeldung vor Abfahrt",
-                      "Verkehrsmeldung der AVG", "Schultag"],
+                      "Meldung der AVG / Grund bei DB-Zügen", "Schultag"],
                      [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["train_num"] or "", r["richtung"], r["direction"],
                        r["state"], ("–" if r["cancel_lead_min"] is None else f"{fmt(r['cancel_lead_min'],0)} Min"),
                        avg_label(r["avg"]), "ja" if r["school"] else "nein"] for r in bad]) if bad else "<p>Keine.</p>")
@@ -448,12 +454,16 @@ def write_outputs(data, d0, d1, outdir):
     # Verkehrsmeldungen der AVG
     av = avg_row(res)
     parts.append("<h2>8. Verkehrsmeldungen der AVG</h2>")
-    parts.append(f"<p>Von <b>{av['ausfall']}</b> gemessenen Ausfällen ließ sich bei <b>{av['mit_meldung']}</b> eine Verkehrsmeldung der AVG zuordnen "
+    parts.append(f"<p>Von <b>{av['ausfall']}</b> gemessenen Ausfällen der AVG (S4) ließ sich bei <b>{av['mit_meldung']}</b> eine Verkehrsmeldung der AVG zuordnen "
                  f"({av['zug']} über die Zugnummer, {av['linie']} nur über die Linie). Bei <b>{av['ohne']}</b> Ausfällen gab es keine Meldung, obwohl die Meldungsseite "
                  f"in der Stunde um die Abfahrt abgerufen wurde. Bei {av['unbekannt']} ist die Meldungslage unbekannt (Seite nicht abgerufen, z. B. vor Beginn der Archivierung). "
                  f"{av['nachher']} Meldungen erschienen erst nach der Abfahrt, {av['kurz']} weniger als eine Stunde vorher.</p>")
     if av["ursachen"]:
         parts.append(tbl(["Ursache laut AVG", "Ausfälle"], [[k, v] for k, v in av["ursachen"].items()]))
+    if av["db"]:
+        parts.append(f"<p><b>Züge der DB (RB/RE 45): {av['db']} Ausfälle.</b> Sie werden nicht mit den Meldungen der AVG abgeglichen. "
+                     "Der Grund ist der Hinweis der KVV-Fahrplanauskunft zum ausgefallenen Zug, im Wortlaut.</p>")
+        parts.append(tbl(["Grund laut Fahrplanauskunft (DB-Züge)", "Ausfälle"], [[k, v] for k, v in av["db_gruende"].items()]))
     if av["gefahren_trotz"]:
         one = av["gefahren_trotz"] == 1
         parts.append(f"<p class='small'>{av['gefahren_trotz']} {'Fahrt stand' if one else 'Fahrten standen'} in einer Ausfallmeldung der AVG, "
@@ -505,6 +515,7 @@ def write_outputs(data, d0, d1, outdir):
                  "<li>Maßgeblich ist der letzte Stand vor der Abfahrt: Nimmt das System eine Ausfallmeldung zurück und die Fahrt findet statt, zählt sie als gefahren. Der Meldevorlauf eines Ausfalls zählt ab der Meldung, die bis zur Abfahrt bestehen blieb.</li>"
                  "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Ab 5 Messtagen steht deshalb bei den Kennzahlen oben ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen (Design-Effekt, t-Verteilung) und ist nie schmaler als das erste. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
                  "<li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Minuten archiviert und den Fahrten über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Die Meldung ändert nie die Einstufung einer Fahrt. Die <b>Ursache</b> ist die Angabe der AVG, per Stichwort in Gruppen eingeteilt; der Originaltext liegt vor. Eine Meldung zu einer Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Der Vorlauf zählt ab dem ersten Abruf, der die Meldung enthielt (bis zu 15 Min später als veröffentlicht); „≥“ heißt, die Meldung bestand schon vor Beginn der Archivierung.</li>"
+                 "<li><b>Züge der DB</b> (RB/RE 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis, den die KVV-Fahrplanauskunft zum ausgefallenen Zug nennt, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>"
                  "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
     if data["statuses"]:

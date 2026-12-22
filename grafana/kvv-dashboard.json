@@ -919,7 +919,7 @@
     {
       "type": "barchart",
       "title": "Ausfälle nach Ursache laut AVG",
-      "description": "Gemessene Ausfälle (alle Richtungen) mit zugeordneter AVG-Meldung, Ursache per Stichwort; dazu Ausfälle ohne Meldung. Meldungen ändern nie die Einstufung einer Fahrt.",
+      "description": "Gemessene Ausfälle (alle Richtungen) mit zugeordneter AVG-Meldung, Ursache per Stichwort; dazu Ausfälle ohne Meldung und getrennt die der DB-Züge. Meldungen ändern nie die Einstufung einer Fahrt.",
       "datasource": {
         "type": "influxdb",
         "uid": "${ds}"

@@ -46,6 +46,7 @@ Findet der Bericht eine Soll-Fahrt nicht unter ihrer Zugnummer in der Echtzeit, 
 | `Linie` | Linie im Betreff/Text, Meldung höchstens 30 Std. gültig und ohne eigene Zugliste (Störung des Tages, keine Bauphase) |
 | `keine` | keine passende Meldung, obwohl die Seite in der Stunde um die Abfahrt abgerufen wurde |
 | `keine Daten` | Seite nicht abgerufen (z. B. vor Beginn der Archivierung): Meldungslage unbekannt |
+| `DB` | RB/RE 45, Betreiber DB: kein Abgleich mit AVG-Meldungen. Grund im Wortlaut aus der KVV-Fahrplanauskunft (`servingLine.hints`), z. B. „Kurzfristiger Personalausfall“ |
 
 Die Meldung ändert nie die Einstufung der Fahrt; sie liefert nur die **Ursache laut AVG** (per Stichwort gruppiert: Personal, Fahrzeug, Streik, extern, Infrastruktur/Bau, ohne Angabe) und den **Vorlauf** ab dem ersten Abruf, der sie enthielt. Damit lässt sich trennen, was die AVG selbst verursacht, und zeigen, welche Ausfälle gar nicht angekündigt waren.
 
