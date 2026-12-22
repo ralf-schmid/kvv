@@ -21,7 +21,7 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - **Idempotente Partitionen:** `gold.materialize` löscht und schreibt einen Tag komplett. Neu gerechnet wird, wenn die Partition fehlt, noch offen ist (bis 06:00 des Folgetags) oder `CLASSIFY_VERSION` sich geändert hat. Test: Tagespartitionen ergeben exakt dasselbe wie eine Rechnung über den Gesamtzeitraum.
 - **Eine Logik für alles:** Bericht, Gold-Layer und Replay rufen `report.build`/`classify`. Die Weboberfläche aggregiert im Browser (OLAP-artig: Slice nach Richtung/Linie/Tagesart/Zeitfenster, Drill-down Tag → Fahrt), mit derselben Formel wie `agg_row`.
 - **Datenqualität als Kennzahl:** Vollständigkeit (Messabdeckung je Tag, Soll vorhanden), Konsistenz (Replay), Aktualität (vorläufig/endgültig) stehen im Bericht und in der Oberfläche.
-- **Statistik:** Quoten mit Wilson-Intervall (gut auch bei kleinen n und Anteilen nahe 0). Grenze: Fahrten eines Störungstags sind nicht unabhängig, das Intervall ist dann zu schmal; im Bericht offen benannt.
+- **Statistik:** Quoten mit Wilson-Intervall (gut auch bei kleinen n und Anteilen nahe 0). Grenze: Fahrten eines Störungstags sind nicht unabhängig, das Intervall ist dann zu schmal; im Bericht offen benannt, ab 5 Messtagen dazu ein Intervall nach Tagen.
 
 ## Verworfene Alternativen
 - HTML-Scraping des Abfahrtsmonitors (brüchig, kein Status).
@@ -36,7 +36,7 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 | Ausfälle verschwinden aus der Liste | Verwechslung mit „abgefahren“ | `verschwunden`-Regel (>2 Min vor Abfahrt), Soll-Abgleich, getrennte Kategorien |
 | Inoffizieller Endpunkt | kann sich ändern/gesperrt werden | `probe.py`, Rohdaten, Wechsel auf MobiData-BW-API vorbereitet |
 | NAS-Ausfall/Neustart | Datenlücke | Heartbeat/Healthcheck, Lücken im Bericht ausgewiesen, optional zweiter Collector auf VPS |
-| Unbekanntes Ausfall-Flag | Ausfälle fallen unter `verschwunden` | `status_seen` auswerten, nach erstem Ausfall Parser prüfen |
+| Halt entfällt, Zug fährt woanders (`DEPARTURE_CANCELLED`) | „Ausfall“ klingt nach ganzer Fahrt | zählt als Ausfall in Jöhlingen, Methodik nennt es |
 | Fahrplanwechsel 13.12.2026 | Vergleich mit Vorperioden schwierig | Soll wird täglich neu gezogen; Zeitraum vor/nach Wechsel getrennt betrachten |
 | Baustellen/SEV | als „Schlechtleistung“ gewertet | Verkehrsmeldungen der AVG mit Ursache je Ausfall (Abschnitt 8), Hinweise der Fahrplanauskunft (Abschnitt 9) |
 | AVG-Meldungsseite ist HTML ohne API | Umbau bricht den Parser | unbekannte Struktur = Fehl-Abruf, nie „keine Meldung“; Abrufquote im Bericht; Fixture-Tests mit echten Seiten |
@@ -70,14 +70,14 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - **Grenzen:** gemessen wird in Jöhlingen, nicht am Ziel; Halte der nächsten Bahn sind nicht berücksichtigt. Regeln und Beträge stehen fest im HTML und müssen bei neuen KVV-Bedingungen von Hand angepasst werden.
 - **Offen:** Garantie für das D-Ticket JugendBW und Frist beim Deutschlandticket beim KVV erfragen.
 
+## Erweiterung 22.12.2026: Ausfall-Kennzeichen und Intervall nach Tagen
+- **Ausfall-Kennzeichen geklärt:** In allen Rohdaten vom 15. bis 22.12.2026 steht `delay=-9999` nur zusammen mit `TRIP_CANCELLED` oder `DEPARTURE_CANCELLED` (Feld `realtimeStatus`). Der Parser liest jetzt beide Kennzeichen; `-9999` allein zählt nicht mehr als Ausfall. An den bisherigen Einstufungen ändert das nichts.
+- **Intervall nach Tagen (`report.wilson_tage`):** Störungen treffen mehrere Fahrten eines Tages, Wilson über Fahrten ist dann zu schmal. Ab 5 Messtagen steht ein zweites Intervall daneben: Design-Effekt aus der Streuung zwischen den Tagen, Wilson mit entsprechend kleinerer Fallzahl, t-Quantil. Verworfen: Bootstrap über Tage, weil Zufallsziehungen in Bericht und Browser verschiedene Zahlen ergäben und bei wenigen Tagen zu schmal sind. Grenze: Folgetage gelten als unabhängig; eine Störung über mehrere Tage macht auch dieses Intervall zu schmal.
+
 ## Roadmap (offen)
-1. Nach 1–2 Tagen Livedaten: Status-Werte prüfen, Klassifikation ggf. anpassen.
-2. Grafana-Dashboard auf SQLite/Postgres (bestehender Stack) – durch `web.py` weitgehend abgedeckt.
+1. Integritätsnachweis der Rohdaten: SHA-256 je Tagesdatei nach Tagesende, Hash-Liste extern hinterlegen (z. B. RFC-3161-Zeitstempel oder Mail an sich selbst). Macht „Daten nachträglich verändert“ widerlegbar.
+2. Informationsfreiheitsanfrage (LIFG BW) an NVBW/AVG nach offiziellen Pünktlichkeits- und Ausfalldaten der S4 für Jöhlingen, als Vergleichswert.
 3. Meldeweg für Clara/Emma (Ein-Klick via Telegram/n8n) als unabhängige Gegenprobe – zurückgestellt.
-4. Informationsfreiheitsanfrage (LIFG BW) an NVBW/AVG nach offiziellen Pünktlichkeits- und Ausfalldaten der S4 für Jöhlingen, als Vergleichswert.
-5. Zweiter Collector (VPS) gegen Lücken; optional Wechsel der Quelle auf MobiData-BW-EFA-JSON.
-6. PDF-Export des Berichts, Mail-Verteiler (nach manueller Prüfung der ersten Berichte).
-7. Integritätsnachweis der Rohdaten: SHA-256 je Tagesdatei nach Tagesende, Hash-Liste extern hinterlegen (z. B. RFC-3161-Zeitstempel oder Mail an sich selbst). Macht „Daten nachträglich verändert“ widerlegbar.
-8. ~~Wilson-KI~~, ~~Rohdaten 730 Tage~~, ~~Replay~~, ~~Weboberfläche~~: umgesetzt.
-9. Cluster-robuste Unsicherheit: Bootstrap über Tage (Tage statt Fahrten ziehen) als zweites Intervall neben Wilson.
-10. Vorher/Nachher-Vergleich um Fahrplanwechsel oder Baustellen (Zeitraum A vs. B mit Test auf Unterschied der Quoten).
+4. Vorher/Nachher-Vergleich um Fahrplanwechsel oder Baustellen (Zeitraum A vs. B mit Test auf Unterschied der Quoten).
+5. PDF-Export des Berichts, Mail-Verteiler (nach manueller Prüfung der ersten Berichte).
+6. Zweiter Collector (VPS) gegen Lücken; optional Wechsel der Quelle auf MobiData-BW-EFA-JSON.

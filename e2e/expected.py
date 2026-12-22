@@ -102,7 +102,9 @@ def find_gap(rows):
 
 
 if __name__ == "__main__":
-    d0 = TODAY - dt.timedelta(days=3)
-    rows = rows_from(sys.argv[1], d0, TODAY)
-    print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows), gap=find_gap(rows),
+    d0, w0 = TODAY - dt.timedelta(days=3), TODAY - dt.timedelta(days=6)
+    week = rows_from(sys.argv[1], w0, TODAY)
+    rows, a = [r for r in week if r["day"] >= d0.isoformat()], rep.agg_row(week)
+    print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows),
+                          tage=dict(von=w0.isoformat(), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
                           dayH=collections.Counter(r["day"] for r in rows if r["dirc"] == "H"))))

@@ -189,6 +189,22 @@ class Wilson(unittest.TestCase):
         self.assertAlmostEqual(rep.wilson(20, 20)[0], 83.89, places=2)
         self.assertIsNone(rep.wilson(0, 0))
 
+    def test_intervall_ueber_ganze_tage(self):
+        ci = rep.wilson_tage
+        self.assertIsNone(ci([(1, 10)] * 4))                    # unter 5 Tagen laesst sich die Streuung nicht schaetzen
+        self.assertIsNone(ci([(0, 0)] * 9))
+        # t-Quantile (Tabelle): 4 Freiheitsgrade 2,776; 9: 2,262; 30: 2,042
+        for df, t in ((4, 2.776), (9, 2.262), (30, 2.042)):
+            self.assertAlmostEqual(rep.t95(df), t, delta=0.01)
+        # von Hand: 6 Tage je 10 Fahrten, 0/10/0/10/0/10 Probleme -> p=0,5, Var=6/5*150/3600=0,05, Deff=12, n_eff=5
+        a, b = ci([(0, 10), (10, 10)] * 3), rep.wilson(2.5, 5, rep.t95(5))
+        self.assertAlmostEqual(a[0], b[0])
+        self.assertAlmostEqual(a[1], b[1])
+        for days in ([(5, 10)] * 7, [(0, 10)] * 7, [(10, 10)] * 7, [(1, 10), (9, 12), (3, 8), (0, 5), (7, 7)]):
+            k, n = sum(d[0] for d in days), sum(d[1] for d in days)
+            (lo, hi), (wlo, whi) = ci(days), rep.wilson(k, n)   # nie schmaler als Wilson, nie ausserhalb 0-100
+            self.assertTrue(0 <= lo <= wlo and whi <= hi <= 100, days)
+
 
 if __name__ == "__main__":
     unittest.main()

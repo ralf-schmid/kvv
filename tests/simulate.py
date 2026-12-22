@@ -17,7 +17,7 @@ def tparts(d):
     return dict(year=str(d.year), month=str(d.month), day=str(d.day), hour=str(d.hour), minute=str(d.minute))
 
 
-def item(soll, real, line, train, dirc, mot="1", status="MONITORED", delay=None, direction="X"):
+def item(soll, real, line, train, dirc, mot="1", status="MONITORED", delay=None, direction="X", halt=None):
     sl = dict(number=line, motType=mot, direction=direction, trainNum=train,
               realtime="1" if real else "0", liErgRiProj=dict(direction=dirc))
     if delay is not None:
@@ -27,6 +27,8 @@ def item(soll, real, line, train, dirc, mot="1", status="MONITORED", delay=None,
         it["realDateTime"] = tparts(real)
     if status:
         it["realtimeTripStatus"] = status
+    if halt:
+        it["realtimeStatus"] = halt
     return it
 
 
@@ -47,6 +49,8 @@ def main():
         (H(9, 40), "85514", "H", "flap"),            # Ausfall T-40..T-30 gemeldet, dann zurueckgenommen
         (H(10, 10), "85516", "H", "nokey"),          # Soll-Abfrage ohne Zugnummer -> Fallback-Zuordnung
         (H(10, 20), "85518", "R", "delay_gap"),      # +20 Min, Luecke nach Soll vor Prognose -> unklar
+        (H(10, 30), "85457", "R", "halt_entfaellt"),  # Umleitung: Zug faehrt, Halt in Joehlingen faellt aus
+        (H(9, 20), "85520", "H", "nur_9999"),        # delay=-9999 ohne Ausfall-Kennzeichen -> kein Ausfall
     ]
     con = c.connect()
     for soll, tn, dirc, sc in trips:
@@ -89,6 +93,10 @@ def main():
                     deps.append(item(soll, None, "S4", tn, dirc, status="TRIP_CANCELLED", delay=-9999))
                 else:
                     deps.append(item(soll, soll + dt.timedelta(minutes=1), "S4", tn, dirc, delay=1))
+            elif sc == "halt_entfaellt":
+                deps.append(item(soll, None, "S4", tn, dirc, status="EXTRA_STOPS|DEVIATION|MONITORED", delay=-9999, halt="DEPARTURE_CANCELLED"))
+            elif sc == "nur_9999":
+                deps.append(item(soll, None, "S4", tn, dirc, delay=-9999))
             elif sc == "delay_gap":
                 deps.append(item(soll, soll + dt.timedelta(minutes=20), "S4", tn, dirc, delay=20))
             elif sc in ("gap", "nokey"):
@@ -110,7 +118,8 @@ def main():
     assert data["merged"] == 1, data["merged"]
     expect = {"85404": "gefahren", "85490": "gefahren", "85473": "Ausfall (gemeldet)", "85408": "verschwunden",
               "85410": "gefahren", "15811": "nie gelistet", "85421": "unklar (Messluecke)", "85512": "gefahren",
-              "85514": "gefahren", "85516": "gefahren", "85518": "unklar (Messluecke)"}
+              "85514": "gefahren", "85516": "gefahren", "85518": "unklar (Messluecke)",
+              "85457": "Ausfall (gemeldet)", "85520": "ohne Echtzeit"}
     got = {r["train_num"]: r for r in data["res"]}
     assert len(data["res"]) == len(trips), "Fallback-Zuordnung darf keine Doppelfahrt erzeugen"
     bad = 0

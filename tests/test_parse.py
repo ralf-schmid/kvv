@@ -37,13 +37,17 @@ class ParseLive(unittest.TestCase):
         self.assertEqual(self.notices[0][0], "100004590_KVV_ICSKVV")
 
     def test_ausfall_erkennung(self):
-        for st, delay in (("TRIP_CANCELLED", "0"), ("MONITORED", "-9999"), ("DEPARTURE_CANCELLED", None)):
+        # Kombinationen (Fahrt, Halt) aus den Rohdaten vom 16. bis 22.12.2026; -9999 ohne Kennzeichen kam nie vor
+        for trip, halt, want in (("TRIP_CANCELLED|MONITORED", "TRIP_CANCELLED", 1), ("TRIP_CANCELLED", "TRIP_CANCELLED", 1),
+                                 ("MONITORED", "DEPARTURE_CANCELLED", 1), ("", "DEPARTURE_CANCELLED", 1),
+                                 ("EXTRA_STOPS|DEVIATION|MONITORED", "DEPARTURE_CANCELLED", 1),
+                                 ("EXTRA_STOPS|DEVIATION", None, 0), ("MONITORED", None, 0)):
             it = json.loads(json.dumps(self.j["departureList"][1]))
-            it["realtimeTripStatus"] = st
-            if delay is not None:
-                it["servingLine"]["delay"] = delay
+            it.pop("realDateTime", None)
+            it.update(realtimeTripStatus=trip, realtimeStatus=halt)
+            it["servingLine"]["delay"] = "-9999"
             o = c.parse_departures({"departureList": [it]}, 1)[0][0]
-            self.assertEqual(o["cancelled"], 1, (st, delay))
+            self.assertEqual((o["cancelled"], o["delay_min"], o["has_rt"]), (want, None, 0), (trip, halt))
         self.assertEqual(self.obs[1]["cancelled"], 0)
 
     def test_einzelnes_dict_statt_liste(self):

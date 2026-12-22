@@ -115,6 +115,16 @@ test("Achsen: alle Beschriftungen da, lesbar, ohne Überlappung", async ({ page,
   expect(bad).toEqual([]);
 });
 
+test("Intervall nach Tagen: gleich wie im Bericht, erst ab 5 Messtagen", async ({ page }) => {
+  const { von, bis, tage } = soll();
+  await open(page);
+  await setRange(page, von, bis);
+  await expect(page.locator("#kpis")).not.toContainText("nach Tagen");
+  await setRange(page, tage.von, bis);
+  await expect(page.locator("#kpis .lead .ci")).toContainText(`nach Tagen ${tage.ci[0]}`);
+  for (const i of [0, 1, 2]) await expect(page.locator("#kpis .facts dd").nth(i)).toContainText(`nach Tagen ${tage.ci[i + 1]}`);
+});
+
 test("Stunden ohne Fahrten bleiben als leere Lücke stehen", async ({ page }) => {
   const { gap } = soll();
   expect(gap, "Quelle enthält keine Auswahl mit Stunden ohne Fahrten").not.toBeNull();

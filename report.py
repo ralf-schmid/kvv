@@ -24,6 +24,7 @@ import ticker
 CLASSIFY_VERSION = 3   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (3: AVG-Meldungen)
 MARGIN_SEC = 3 * 3600  # Polls vor/nach dem Zeitraum fuer die Lueckenpruefung an den Raendern
 Z95 = 1.959964         # 95-%-Konfidenzniveau
+MIN_TAGE = 5           # darunter laesst sich die Streuung zwischen den Tagen nicht sinnvoll schaetzen
 GAP_SEC = 150          # Abstand zwischen zwei erfolgreichen Abrufen, ab dem eine Messluecke gilt
 VANISH_SEC = 120       # Fahrt verschwindet >2 Min vor (Prognose-)Abfahrt aus der Liste
 OFFSETS = [30, 15, 10, 5, 2]  # Minuten vor Soll-Abfahrt fuer die Prognose-Entwicklung
@@ -82,6 +83,30 @@ def wilson(k, n, z=Z95):
     mid = (p + z * z / (2 * n)) / den
     half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
     return (100 * max(0.0, mid - half), 100 * min(1.0, mid + half))
+
+
+def t95(df):
+    """t-Quantil fuer 95 % (Cornish-Fisher-Reihe, ab 4 Freiheitsgraden auf 0,01 genau)."""
+    z = Z95
+    return (z + (z**3 + z) / (4 * df) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * df**2)
+            + (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / (384 * df**3))
+
+
+def wilson_tage(days):
+    """95-%-KI aus ganzen Tagen statt einzelnen Fahrten. days: Liste (Treffer, Fahrten) je Tag.
+
+    Die Streuung zwischen den Tagen ergibt den Design-Effekt; Wilson rechnet dann mit entsprechend weniger
+    Fahrten und dem t-Quantil der Tage. Nie schmaler als wilson(). None unter MIN_TAGE Tagen.
+    """
+    days = [(k, n) for k, n in days if n]
+    m, n = len(days), sum(n for _, n in days)
+    if m < MIN_TAGE:
+        return None
+    p = sum(k for k, _ in days) / n
+    var = m / (m - 1) * sum((k - p * nd) ** 2 for k, nd in days) / n**2
+    binom = p * (1 - p) / n
+    n_eff = n / max(1.0, var / binom if binom else 1.0)
+    return wilson(p * n_eff, n_eff, t95(m - 1))
 
 
 def find_gaps(polls, t0, t1):
@@ -163,6 +188,12 @@ def agg_row(rows):
     late3 = sum(1 for v in d if v >= 3)
     late6 = sum(1 for v in d if v >= 6)
     pct = lambda a, b: (100.0 * a / b) if b else None
+    tage = defaultdict(lambda: [0, 0, 0, 0, 0])  # je Tag: gewertet, gefahren, Ausfall, >=3, >=6
+    for x in driven + canc:
+        v = x["final_delay"] if x["state"] == "gefahren" else None
+        for i, hit in enumerate((True, x["state"] == "gefahren", x["state"] in CANC, v is not None and v >= 3, v is not None and v >= 6)):
+            tage[x.get("day")][i] += hit
+    ci_tage = lambda k, n: wilson_tage([(k(t), t[n]) for t in tage.values()])
     return dict(
         n=n, gewertet=base, gefahren=len(driven), ausfall=len(canc), ausfall_gemeldet=reported,
         unklar=len(unclear),
@@ -171,6 +202,8 @@ def agg_row(rows):
         ab6=late6, ab6_pct=pct(late6, len(driven)), ab6_ci=wilson(late6, len(driven)),
         avg=(statistics.mean(d) if d else None), p90=percentile(d, 0.9), max=(max(d) if d else None),
         problem_pct=pct(len(canc) + late3, base), problem_ci=wilson(len(canc) + late3, base),
+        ausfall_ci_tage=ci_tage(lambda t: t[2], 0), ab3_ci_tage=ci_tage(lambda t: t[3], 1),
+        ab6_ci_tage=ci_tage(lambda t: t[4], 1), problem_ci_tage=ci_tage(lambda t: t[2] + t[3], 0),
     )
 
 
@@ -359,13 +392,16 @@ def write_outputs(data, d0, d1, outdir):
     parts = []
     parts.append(f"<h1>Pünktlichkeit der Bahn in Jöhlingen</h1><p class='sub'>Zeitraum {d0.strftime('%d.%m.%Y')} bis {(d1 - dt.timedelta(days=1)).strftime('%d.%m.%Y')} · Haltestelle Jöhlingen (KVV-ID {c.STOP_ID}) · Quelle: KVV-Fahrplanauskunft (EFA), Abruf alle 30–60 Sekunden</p>")
     gap_total = sum(b - a for a, b in gaps)
+    def kis(k):
+        t = overall[f"{k}_ci_tage"]
+        return "95-%-KI " + fmt_ci(overall[f"{k}_ci"]) + (f"<br>nach Tagen {fmt_ci(t)}" if t else "")
     parts.append("<div class='kpis'>" + "".join(
         f"<div class='kpi'><div class='v'>{v}</div><div class='l'>{l}</div><div class='ci'>{ci}</div></div>" for v, l, ci in [
             (overall["n"], "Soll-Fahrten (Schiene)", ""),
-            (fmt(overall["ausfall_pct"], 1, " %"), "Ausfallquote", "95-%-KI " + fmt_ci(overall["ausfall_ci"])),
-            (fmt(overall["ab3_pct"], 1, " %"), "gefahren mit ≥3 Min Verspätung", "95-%-KI " + fmt_ci(overall["ab3_ci"])),
-            (fmt(overall["ab6_pct"], 1, " %"), "gefahren mit ≥6 Min Verspätung", "95-%-KI " + fmt_ci(overall["ab6_ci"])),
-            (fmt(overall["problem_pct"], 1, " %"), "Ausfall oder ≥3 Min", "95-%-KI " + fmt_ci(overall["problem_ci"])),
+            (fmt(overall["ausfall_pct"], 1, " %"), "Ausfallquote", kis("ausfall")),
+            (fmt(overall["ab3_pct"], 1, " %"), "gefahren mit ≥3 Min Verspätung", kis("ab3")),
+            (fmt(overall["ab6_pct"], 1, " %"), "gefahren mit ≥6 Min Verspätung", kis("ab6")),
+            (fmt(overall["problem_pct"], 1, " %"), "Ausfall oder ≥3 Min", kis("problem")),
             (fmt(data["coverage"], 1, " %"), "Messabdeckung", "")]) + "</div>")
     parts.append("<h2>1. Gesamt</h2>" + agg_table([("Alle Tage", res), ("Nur Schultage (Mo–Fr, ohne Ferien)", school_rows)], "Auswahl"))
     parts.append("<h2>2. Nach Linie und Richtung</h2>" + agg_table(groups_by(lambda r: f"{r['linie']} · {r['richtung']}"), "Linie · Richtung"))
@@ -465,9 +501,9 @@ def write_outputs(data, d0, d1, outdir):
     parts.append("<h2>Methodik und Grenzen</h2><ul>"
                  "<li>Erfasst werden alle Schienenfahrten, die laut Fahrplan in Jöhlingen halten (S4, RB/RE 45). Busse sind nicht enthalten. Jöhlingen West liegt rund 500 m entfernt auf gerader Strecke und wird nicht separat erfasst.</li>"
                  "<li>Die Verspätung ist die <b>letzte Echtzeit-Prognose</b> des KVV-Systems kurz vor der Abfahrt, nicht eine gemessene Ist-Abfahrt. Abweichungen von wenigen Minuten sind möglich.</li>"
-                 "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt als ausgefallen. <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung, obwohl der Abruf in den 15 Minuten vor der prognostizierten Abfahrt lückenlos lief. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt; die Spalte „davon gemeldet“ zeigt die vom System bestätigten Ausfälle getrennt.</li>"
+                 "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt oder ihren Halt in Jöhlingen als ausgefallen (auf anderen Abschnitten kann der Zug gefahren sein). <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung, obwohl der Abruf in den 15 Minuten vor der prognostizierten Abfahrt lückenlos lief. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt; die Spalte „davon gemeldet“ zeigt die vom System bestätigten Ausfälle getrennt.</li>"
                  "<li>Maßgeblich ist der letzte Stand vor der Abfahrt: Nimmt das System eine Ausfallmeldung zurück und die Fahrt findet statt, zählt sie als gefahren. Der Meldevorlauf eines Ausfalls zählt ab der Meldung, die bis zur Abfahrt bestehen blieb.</li>"
-                 "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
+                 "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Ab 5 Messtagen steht deshalb bei den Kennzahlen oben ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen (Design-Effekt, t-Verteilung) und ist nie schmaler als das erste. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
                  "<li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Minuten archiviert und den Fahrten über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Die Meldung ändert nie die Einstufung einer Fahrt. Die <b>Ursache</b> ist die Angabe der AVG, per Stichwort in Gruppen eingeteilt; der Originaltext liegt vor. Eine Meldung zu einer Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Der Vorlauf zählt ab dem ersten Abruf, der die Meldung enthielt (bis zu 15 Min später als veröffentlicht); „≥“ heißt, die Meldung bestand schon vor Beginn der Archivierung.</li>"
                  "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")

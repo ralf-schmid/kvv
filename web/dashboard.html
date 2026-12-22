@@ -420,9 +420,9 @@ ul.meth li{margin-bottom:8px}
     <div class="pair w32">
     <ul class="meth">
       <li>Verspätung = letzte Echtzeit-Prognose des KVV-Systems kurz vor Abfahrt, keine gemessene Ist-Abfahrt.</li>
-      <li><b>Ausfall</b> umfasst: vom System gemeldet (letzter Stand vor Abfahrt), <b>verschwunden</b> (mehr als 2 Min vor der Prognose ohne Meldung aus der Liste, Abruf lief lückenlos) und <b>nie gelistet</b> (nur im Soll-Fahrplan). Die beiden letzten sind sehr wahrscheinlich, aber nicht bestätigt; „davon gemeldet“ zeigt die bestätigten.</li>
+      <li><b>Ausfall</b> umfasst: vom System gemeldet (Fahrt oder Halt in Jöhlingen entfällt, letzter Stand vor Abfahrt), <b>verschwunden</b> (mehr als 2 Min vor der Prognose ohne Meldung aus der Liste, Abruf lief lückenlos) und <b>nie gelistet</b> (nur im Soll-Fahrplan). Die beiden letzten sind sehr wahrscheinlich, aber nicht bestätigt; „davon gemeldet“ zeigt die bestätigten.</li>
       <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
-      <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer.</li>
+      <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer. Ab 5 Messtagen steht bei den Kennzahlen deshalb ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen und ist nie schmaler als das erste.</li>
       <li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Min archiviert und über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Sie ändern nie die Einstufung einer Fahrt. Die Ursache ist die Angabe der AVG, per Stichwort gruppiert. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Vorlauf ab dem ersten Abruf mit der Meldung; „≥“ = Meldung bestand schon vor Beginn der Archivierung.</li>
       <li><b>Mögliche Erstattungsfälle</b> (öffentliche Fassung): Fahrten mit mindestens 30 Min Verspätung sowie Ausfälle, nach denen die nächste gefahrene Bahn gleicher Richtung erst mindestens 30 Min nach der Soll-Abfahrt fuhr. Gemessen wird in Jöhlingen, der KVV prüft die Verspätung am Ziel. Ob die nächste Bahn am gewünschten Ziel hält, ist nicht berücksichtigt. Liegt eine unklare Fahrt dazwischen, zählt der Fall nicht mit.</li>
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
@@ -532,12 +532,22 @@ const dark = () => css("color-scheme") === "dark";
 let DATA = null;
 
 /* ---------- Statistik (identisch zu report.py) ---------- */
-function wilson(k, n) {
+function wilson(k, n, z = Z) {
   if (!n) return null;
-  const p = k / n, d = 1 + Z * Z / n;
-  const m = (p + Z * Z / (2 * n)) / d;
-  const h = Z * Math.sqrt(p * (1 - p) / n + Z * Z / (4 * n * n)) / d;
+  const p = k / n, d = 1 + z * z / n;
+  const m = (p + z * z / (2 * n)) / d;
+  const h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
   return [100 * Math.max(0, m - h), 100 * Math.min(1, m + h)];
+}
+const t95 = f => Z + (Z ** 3 + Z) / (4 * f) + (5 * Z ** 5 + 16 * Z ** 3 + 3 * Z) / (96 * f ** 2) + (3 * Z ** 7 + 19 * Z ** 5 + 17 * Z ** 3 - 15 * Z) / (384 * f ** 3);
+function wilsonTage(days) {  // days: [Treffer, Fahrten] je Tag; Spiegel von wilson_tage in report.py
+  days = days.filter(d => d[1]);
+  const m = days.length, n = days.reduce((s, d) => s + d[1], 0);
+  if (m < 5) return null;
+  const p = days.reduce((s, d) => s + d[0], 0) / n;
+  const v = m / (m - 1) * days.reduce((s, d) => s + (d[0] - p * d[1]) ** 2, 0) / n ** 2, b = p * (1 - p) / n;
+  const e = n / Math.max(1, b ? v / b : 1);
+  return wilson(p * e, e, t95(m - 1));
 }
 function agg(rows) {
   const driven = rows.filter(r => r.state === "gefahren");
@@ -548,11 +558,20 @@ function agg(rows) {
   const d = driven.map(r => r.delay ?? 0);
   const ab3 = d.filter(v => v >= 3).length, ab6 = d.filter(v => v >= 6).length;
   const pct = (a, b) => b ? 100 * a / b : null;
+  const tage = new Map();  // je Tag: gewertet, gefahren, Ausfall, >=3, >=6
+  for (const r of rows) {
+    if (isUnclear(r.state)) continue;
+    if (!tage.has(r.day)) tage.set(r.day, [0, 0, 0, 0, 0]);
+    const t = tage.get(r.day), run = r.state === "gefahren", v = run ? r.delay ?? 0 : -1;
+    [true, run, OUT.has(r.state), v >= 3, v >= 6].forEach((hit, i) => t[i] += hit);
+  }
+  const ciTage = (k, i) => wilsonTage([...tage.values()].map(t => [k(t), t[i]]));
   return {n: rows.length, base, unclear, driven: driven.length, canc: canc.length, reported, ab3, ab6,
     canc_pct: pct(canc.length, base), canc_ci: wilson(canc.length, base),
     ab3_pct: pct(ab3, driven.length), ab3_ci: wilson(ab3, driven.length),
     ab6_pct: pct(ab6, driven.length), ab6_ci: wilson(ab6, driven.length),
     prob: canc.length + ab3, prob_pct: pct(canc.length + ab3, base), prob_ci: wilson(canc.length + ab3, base),
+    canc_ct: ciTage(t => t[2], 0), ab3_ct: ciTage(t => t[3], 1), ab6_ct: ciTage(t => t[4], 1), prob_ct: ciTage(t => t[2] + t[3], 0),
     avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null};
 }
 function avgAgg(rows) {  // Spiegel von avg_row in report.py
@@ -577,6 +596,7 @@ function avgLabel(a) {  // Spiegel von avg_label in report.py
 }
 const fmt = (v, nd = 1, suf = "") => v == null ? "–" : v.toFixed(nd).replace(".", ",") + suf;
 const fmtCi = ci => ci ? `${fmt(ci[0])}–${fmt(ci[1])} %` : "–";
+const fmtCis = (ci, ct) => `95-%-KI ${fmtCi(ci)}` + (ct ? `<br>nach Tagen ${fmtCi(ct)}` : "");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const dayLabel = iso => { const [y, m, d] = iso.split("-"); return `${d}.${m}.`; };
 const wdOf = iso => (new Date(iso + "T12:00:00Z").getUTCDay() + 6) % 7;
@@ -682,16 +702,16 @@ function renderKpis(rows) {
   if (!a.base) { $("kpis").innerHTML = '<p class="empty">Keine gewerteten Fahrten in dieser Auswahl. Wähle oben einen längeren Zeitraum oder weniger Filter.</p>'; return; }
   const parts = [["ok", "unter 3 Min", "--calm"], ...SERIES];
   const facts = [
-    ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `95-%-KI ${fmtCi(a.canc_ci)}<br>${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`],
-    ["Gefahren mit ≥3 Min", fmt(a.ab3_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab3_ci)}<br>${pl(a.ab3, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
-    ["Gefahren mit ≥6 Min", fmt(a.ab6_pct, 1, " %"), `95-%-KI ${fmtCi(a.ab6_ci)}<br>${pl(a.ab6, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
+    ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `${fmtCis(a.canc_ci, a.canc_ct)}<br>${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`],
+    ["Gefahren mit ≥3 Min", fmt(a.ab3_pct, 1, " %"), `${fmtCis(a.ab3_ci, a.ab3_ct)}<br>${pl(a.ab3, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
+    ["Gefahren mit ≥6 Min", fmt(a.ab6_pct, 1, " %"), `${fmtCis(a.ab6_ci, a.ab6_ct)}<br>${pl(a.ab6, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
     ["Ø Verspätung", fmt(a.avg, 1, " Min"), "aller gefahrenen Fahrten"],
     ["Soll-Fahrten (Schiene)", a.n.toLocaleString("de-DE"), `${a.base.toLocaleString("de-DE")} gewertet, ${a.unclear} unklar`],
     ["Messabdeckung", fmt(cov, 1, " %"), "Durchschnitt der Tage"],
   ];
   $("kpis").innerHTML = `<div class="lead"><p class="big">${fmt(a.prob_pct)}<small> %</small></p>` +
     `<p class="say">der gewerteten Fahrten fielen aus oder fuhren laut letzter Prognose mindestens 3 Minuten zu spät.</p>` +
-    `<p class="ci">${a.prob.toLocaleString("de-DE")} von ${a.base.toLocaleString("de-DE")} Fahrten, 95-%-KI ${fmtCi(a.prob_ci)}</p></div>` +
+    `<p class="ci">${a.prob.toLocaleString("de-DE")} von ${a.base.toLocaleString("de-DE")} Fahrten, ${fmtCis(a.prob_ci, a.prob_ct)}</p></div>` +
     `<div><div class="bar" aria-hidden="true">${parts.filter(([k]) => c[k]).map(([k, , v]) => `<i style="flex:${c[k]} 0 0;background:var(${v})"></i>`).join("")}</div>` +
     `<dl class="parts">${parts.map(([k, l, v]) => `<div><dt><i style="background:var(${v})"></i>${l}</dt><dd>${fmt(100 * c[k] / a.base, 1, " %")}<span>${pl(c[k], "Fahrt", "Fahrten")}</span></dd></div>`).join("")}</dl></div>` +
     `<dl class="facts">${facts.map(([l, v, s]) => `<div><dt>${l}</dt><dd>${v}<span>${s}</span></dd></div>`).join("")}</dl>`;
