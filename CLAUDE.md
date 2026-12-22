@@ -9,7 +9,9 @@ Pünktlichkeitsmonitor für die Bahn in Jöhlingen (KVV-ID 7001531). Ziel: nachp
 - Nachrechnung aus Rohdaten: `python replay.py --from … --to …`
 - DB komplett aus Rohdaten neu bauen: `python replay.py --rebuild [--install]` (`--install` nur bei gestopptem Collector)
 - Weboberfläche: `python web.py` (Port 8080) oder `python web.py --export datei.html --from … --to …`
-- Betrieb: `docker compose up -d`; Daten liegen in `./data` (nicht committen)
+- Deploy vom Mac nach dem Merge auf `main`: `./deploy.sh [dienst …]`; nur prüfen, ändert nichts: `./deploy.sh --check [dienst …]`
+- NAS: `ssh atlas-ugreen`, Projekt in `/mnt/apps/docker/kvv`, Docker dort nur mit `sudo -n docker …` (geht ohne Passwort). Befehle für Ralf immer mit `ssh atlas-ugreen '…'` davor, der Run-Button startet sie auf dem Mac.
+- Daten liegen in `./data` (nicht committen)
 
 ## Architektur
 `common.py` (Parser, DB-Schema) · `collector.py` (Abruf, Rohdaten, Soll-Snapshot, `ingest` = einziger Weg Rohdaten → DB) · `report.py` (Klassifikation, Kennzahlen, Wilson-KI, HTML/CSV, Mail) · `replay.py` (DB aus Rohdaten neu bauen, vergleichen) · `gold.py` (klassifizierte Fahrten je Tag) · `ticker.py` (Verkehrsmeldungen der AVG archivieren und Fahrten zuordnen) · `web.py` + `web/dashboard.html` (Oberfläche) · `publish.py` (öffentliche Fassung per FTPS) · `feedback.py` (Rückmeldeformular, eigener Container in dtadmin, siehe `docs/FEEDBACK.md`) · `metrics.py` + `grafana/` (Kennzahlen nach InfluxDB, Grafana-Dashboard, siehe `docs/GRAFANA.md`) · `run_reports.py` (Wochenplanung). Details: `docs/DESIGN.md`.

@@ -66,16 +66,25 @@ docker compose logs ticker --tail 5                 # "Verkehrsmeldungen abgeruf
 
 ### Neue Version einspielen
 
-Im Projektordner auf der NAS:
+Nach dem Merge auf `main`, auf dem Mac:
+
+```bash
+./deploy.sh web publish      # ohne Namen: alle Dienste
+./deploy.sh --check          # nur prüfen, ändert nichts
+```
+
+Das Skript holt den Stand auf die NAS, baut, ersetzt die Container und prüft dann, ob sie auf dem neuen Image laufen und ob die öffentliche `data.json` frisch ist. Bei `FEHLER` endet es mit Exit-Code 1.
+
+Von Hand im Projektordner auf der NAS (Docker braucht dort `sudo`):
 
 ```bash
 git pull --ff-only
-docker compose up -d --build
-docker compose ps                                   # collector muss wieder "healthy" werden
-docker compose logs publish --tail 5                # "hochgeladen: data.json … KB, index.html … KB"
+sudo docker compose up -d --build --force-recreate
+sudo docker compose ps                              # collector muss wieder "healthy" werden
+sudo docker compose logs publish --tail 5           # "hochgeladen: data.json … KB, index.html … KB"
 ```
 
-`--build` ist nötig: Code und Dashboard stecken im Image, ein Neustart allein zeigt weiter die alte Version. Hat sich nur die Oberfläche geändert, genügt `docker compose up -d --build web publish`; der Collector läuft dann ohne Unterbrechung weiter. `data/` und `.env` bleiben unberührt. Zeigt der Browser noch die alte Seite, einmal ohne Cache neu laden.
+`--build` ist nötig: Code und Dashboard stecken im Image, ein Neustart allein zeigt weiter die alte Version. Hat sich nur die Oberfläche geändert, genügt `./deploy.sh web publish`; der Collector läuft dann ohne Unterbrechung weiter. `data/` und `.env` bleiben unberührt. Zeigt der Browser noch die alte Seite, einmal ohne Cache neu laden.
 
 ## Weboberfläche
 
