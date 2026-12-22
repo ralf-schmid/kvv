@@ -12,7 +12,7 @@
   "version": 1,
   "time": {
     "from": "now-28d/d",
-    "to": "now"
+    "to": "now/d"
   },
   "timepicker": {
     "refresh_intervals": [
@@ -518,7 +518,7 @@
             "drawStyle": "bars",
             "fillOpacity": 85,
             "lineWidth": 0,
-            "barAlignment": -1,
+            "barAlignment": 1,
             "barWidthFactor": 0.8,
             "stacking": {
               "mode": "normal",
@@ -995,7 +995,7 @@
             "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
-            "barAlignment": -1,
+            "barAlignment": 1,
             "barWidthFactor": 0.8,
             "stacking": {
               "mode": "none",
@@ -1488,7 +1488,7 @@
             "drawStyle": "bars",
             "fillOpacity": 85,
             "lineWidth": 0,
-            "barAlignment": -1,
+            "barAlignment": 1,
             "barWidthFactor": 0.8,
             "stacking": {
               "mode": "none",
@@ -1804,7 +1804,7 @@
             "drawStyle": "bars",
             "fillOpacity": 85,
             "lineWidth": 0,
-            "barAlignment": -1,
+            "barAlignment": 1,
             "barWidthFactor": 0.8,
             "stacking": {
               "mode": "normal",
