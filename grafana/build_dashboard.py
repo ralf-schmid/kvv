@@ -90,17 +90,27 @@ def row(title, collapsed=False):
     return {"type": "row", "title": title, "collapsed": collapsed, "panels": []}
 
 
-def by_field_ratio(meas, key, label_expr, desc_title, desc, extra_filter=""):
-    """Quote problem/gewertet gruppiert nach einem Feld (stunde, wochentag) ueber den Zeitraum."""
+def by_field_ratio(meas, key, label_expr, desc_title, desc, extra_filter="", alle=()):
+    """Quote problem/gewertet gruppiert nach einem Feld (stunde, wochentag) ueber den Zeitraum.
+
+    alle: Werte, die auch ohne gewertete Fahrten auf der Achse stehen, dann als Luecke (null), nicht als 0 %."""
+    quote = '100.0 * float(v: r.p) / float(v: r.g)'
     q = (SRC + f'  |> filter(fn: (r) => r._measurement == "{meas}" and r.richtung == "${{richtung}}")\n'
          + extra_filter
-         + '  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")\n'
+         + '  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")\n')
+    if alle:
+        rows = ", ".join(f"{{{key}: {v}, gewertet: 0, problem: 0}}" for v in alle)
+        q = ('import "array"\nimport "internal/debug"\n'
+             + f'daten = {q}  |> keep(columns: ["{key}", "gewertet", "problem"])\n'
+             + f'union(tables: [daten, array.from(rows: [{rows}])])\n')
+        quote = f'if r.g > 0 then {quote} else debug.null(type: "float")'
+    q = (q
          + f'  |> group(columns: ["{key}"])\n'
          + '  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n'
          + '  |> group()\n'
          + f'  |> sort(columns: ["{key}"])\n'
-         + '  |> filter(fn: (r) => r.g > 0)\n'
-         + f'  |> map(fn: (r) => ({{label: {label_expr}, "Ausfall oder ≥3 Min": 100.0 * float(v: r.p) / float(v: r.g), "Fahrten": r.g}}))\n')
+         + ('' if alle else '  |> filter(fn: (r) => r.g > 0)\n')
+         + f'  |> map(fn: (r) => ({{label: {label_expr}, "Ausfall oder ≥3 Min": {quote}, "Fahrten": r.g}}))\n')
     p = barchart(desc_title, q, "label", desc,
                  overrides=[{"matcher": {"id": "byName", "options": "Fahrten"},
                              "properties": [{"id": "custom.hideFrom", "value": {"viz": True, "legend": True, "tooltip": False}},
@@ -176,7 +186,8 @@ def build():
     P.append((wk, 10, 9))
 
     P.append((by_field_ratio("kvv_stunde", "stunde", 'string(v: r.stunde)', "Wann es hakt: je Abfahrtsstunde",
-                             "Ausfall oder ≥3 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip)."), 12, 8))
+                             "Ausfall oder ≥3 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip). Kein Balken = 0 % oder keine gewertete Fahrt.",
+                             alle=range(24)), 12, 8))
     P.append((by_field_ratio("kvv_stunde", "wochentag",
                              'if r.wochentag == 0 then "Mo" else if r.wochentag == 1 then "Di" else if r.wochentag == 2 then "Mi" '
                              'else if r.wochentag == 3 then "Do" else if r.wochentag == 4 then "Fr" else if r.wochentag == 5 then "Sa" else "So"',

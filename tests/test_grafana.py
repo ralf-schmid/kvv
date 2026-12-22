@@ -35,6 +35,14 @@ class Grafana(unittest.TestCase):
         self.assertEqual(sorted(t["options"]["indexByName"], key=t["options"]["indexByName"].get),
                          ["Verspätung 3–5 Min", "ab 6 Min", "Ausfall"])
 
+    def test_stundenachse_zeigt_alle_stunden(self):
+        # Stunden ohne gewertete Fahrten sind eine Luecke auf der Achse, kein weggelassener Platz und keine 0 %
+        q = next(p for p in self.d["panels"] if p["title"] == "Wann es hakt: je Abfahrtsstunde")["targets"][0]["query"]
+        for h in range(24):
+            self.assertIn(f"{{stunde: {h}, gewertet: 0, problem: 0}}", q)
+        self.assertIn('else debug.null(type: "float")', q)
+        self.assertNotIn("r.g > 0)\n", q)
+
     def test_tagesbalken_stehen_im_eigenen_tag(self):
         # metrics.py stempelt auf den Tagesbeginn: der Balken muss rechts davon liegen (1), nicht im Vortag (-1)
         bars = {p["title"]: p["fieldConfig"]["defaults"]["custom"]["barAlignment"] for p in self.d["panels"]
