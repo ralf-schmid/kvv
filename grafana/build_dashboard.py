@@ -77,7 +77,9 @@ def barchart(title, query, xfield, desc, unit="percent", decimals=1, horizontal=
             "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals, "min": 0,
                                          "color": {"mode": "fixed", "fixedColor": BLUE[1]},
                                          "custom": {"fillOpacity": 85, "lineWidth": 0}},
-                            "overrides": overrides or []},
+                            # Beschriftung ist Text: sonst haengt Grafana an die Stunde "7" die Einheit ("7%")
+                            "overrides": (overrides or []) + [{"matcher": {"id": "byName", "options": xfield},
+                                                               "properties": [{"id": "unit", "value": "string"}]}]},
             "options": {"xField": xfield, "orientation": "horizontal" if horizontal else "vertical",
                         "showValue": "never", "barWidth": 0.8, "groupWidth": 0.7, "stacking": "none",
                         "legend": {"showLegend": False, "displayMode": "list", "placement": "bottom"},

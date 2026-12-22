@@ -18,6 +18,15 @@ class Grafana(unittest.TestCase):
         self.assertEqual(len(q), 2)
         self.assertNotIn("Uhr", "".join(q))
 
+    def test_achsenbeschriftung_bleibt_text(self):
+        # sonst liest Grafana die Stunde "7" als Messwert und zeigt "7%"
+        charts = [p for p in self.d["panels"] if p["type"] == "barchart"]
+        self.assertTrue(charts)
+        for p in charts:
+            units = [q["value"] for o in p["fieldConfig"]["overrides"] if o["matcher"]["options"] == p["options"]["xField"]
+                     for q in o["properties"] if q["id"] == "unit"]
+            self.assertEqual(units, ["string"], p["title"])
+
     def test_tagesbalken_stehen_im_eigenen_tag(self):
         # metrics.py stempelt auf den Tagesbeginn: der Balken muss rechts davon liegen (1), nicht im Vortag (-1)
         bars = {p["title"]: p["fieldConfig"]["defaults"]["custom"]["barAlignment"] for p in self.d["panels"]
