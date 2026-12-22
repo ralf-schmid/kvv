@@ -169,7 +169,7 @@ def build():
                       "tooltip": {"mode": "multi", "sort": "none"}}}
     P.append((wk, 10, 9))
 
-    P.append((by_field_ratio("kvv_stunde", "stunde", 'string(v: r.stunde) + " Uhr"', "Wann es hakt: je Abfahrtsstunde",
+    P.append((by_field_ratio("kvv_stunde", "stunde", 'string(v: r.stunde)', "Wann es hakt: je Abfahrtsstunde",
                              "Ausfall oder ≥3 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip)."), 12, 8))
     P.append((by_field_ratio("kvv_stunde", "wochentag",
                              'if r.wochentag == 0 then "Mo" else if r.wochentag == 1 then "Di" else if r.wochentag == 2 then "Mi" '
@@ -234,7 +234,7 @@ def build():
          + '  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")\n'
          + '  |> group(columns: ["stunde"])\n  |> reduce(identity: {n: 0}, fn: (r, accumulator) => ({n: accumulator.n + r.aufrufe}))\n'
          + '  |> group()\n  |> sort(columns: ["stunde"])\n'
-         + '  |> map(fn: (r) => ({label: string(v: r.stunde) + " Uhr", Aufrufe: r.n}))\n')
+         + '  |> map(fn: (r) => ({label: string(v: r.stunde), Aufrufe: r.n}))\n')
     P.append((barchart("Wann wird geschaut? Aufrufe je Tageszeit", q, "label", "Summe der Aufrufe je Stunde über den Zeitraum.",
                        unit="none", decimals=0), 12, 8))
     q = (SRC + web + fields("mobil", "desktop", "tablet") + '  |> group(columns: ["_field"])\n  |> sum()\n'
