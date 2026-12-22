@@ -11,6 +11,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT, DIR = int(sys.argv[1]), sys.argv[2]
+if not os.path.basename(os.path.normpath(DIR)).startswith("kvv-e2e-"):
+    sys.exit(f"{DIR}: wird geloescht, darum nur Verzeichnisse namens kvv-e2e-*")
 shutil.rmtree(DIR, ignore_errors=True)
 os.makedirs(DIR)
 os.environ["DATA_DIR"] = DIR

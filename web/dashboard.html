@@ -1155,17 +1155,22 @@ function rangeDates() {
   const end = EMBED ? EMBED.meta.bis : addDays(berlinToday(), 1);
   return [addDays(end, -Number(v)), end];
 }
+const LOAD_ERR = "Die Daten ließen sich nicht laden. Bitte lade die Seite neu.";
+let loadNo = 0;  // nur die Antwort auf den neuesten Abruf zaehlt; aeltere koennen spaeter eintreffen
 async function load() {
   const [from, to] = rangeDates();
   if (!from || !to || from >= to) return;
+  const no = ++loadNo;
   if (EMBED) {
     DATA = {...EMBED, meta: {...EMBED.meta, von: from < EMBED.meta.von ? EMBED.meta.von : from, bis: to > EMBED.meta.bis ? EMBED.meta.bis : to},
       days: EMBED.days.filter(d => d.day >= from && d.day < to), trips: EMBED.trips.filter(t => t.day >= from && t.day < to)};
   } else {
     $("sub").textContent = "Lade Daten …";
-    const r = await fetch(`api/data?from=${from}&to=${to}`);
-    if (!r.ok) { $("sub").textContent = "Fehler beim Laden: " + (await r.text()); return; }
-    DATA = await r.json();
+    const [ok, body] = await fetch(`api/data?from=${from}&to=${to}`)
+      .then(async r => [r.ok, r.ok ? await r.json() : "Fehler beim Laden: " + await r.text()]).catch(() => [false, LOAD_ERR]);
+    if (no !== loadNo) return;
+    if (!ok) { $("sub").textContent = body; return; }
+    DATA = body;
   }
   fillSelect("fLine", [...new Set(DATA.trips.map(t => t.line))].filter(Boolean).sort());
   fillSelect("fWin", [...new Set(DATA.trips.map(t => t.win))].sort());
@@ -1204,7 +1209,7 @@ async function init() {
   if (EMBED) { const n = (new Date(EMBED.meta.bis) - new Date(EMBED.meta.von)) / 864e5; if (n <= 28) $("fRange").value = n <= 7 ? "7" : "28"; }
   await load();
 }
-init().catch(() => { $("sub").textContent = "Die Daten ließen sich nicht laden. Bitte lade die Seite neu."; });
+init().catch(() => { $("sub").textContent = LOAD_ERR; });
 
 // ---- Rueckmeldung (nur wenn publish.py window.KVV_FEEDBACK setzt) ----
 const FB_ERR = {

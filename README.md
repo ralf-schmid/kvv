@@ -157,14 +157,14 @@ python3 -m unittest discover -s tests -v
 
 ### Browser-Tests (Playwright)
 
-Prüfen die gerenderte Seite auf Desktop und Handy, hell und dunkel: Darstellung, Achsenbeschriftung, leere Stunden, Diagrammwerte gegen die Quelle (nachgerechnet mit `report.agg_row`), Animation beim Hereinscrollen, Konsole, Alter der Daten. Node wird nur dafür gebraucht, nicht im Betrieb.
+Prüfen die gerenderte Seite auf Desktop und Handy, hell und dunkel: Darstellung, Achsenbeschriftung, leere Stunden, Diagrammwerte gegen die Quelle (nachgerechnet mit `report.agg_row`), Animation beim Hereinscrollen, Konsole, Alter der Daten, schneller Filterwechsel. Node wird nur dafür gebraucht, nicht im Betrieb.
 
 ```bash
 cd e2e && npm ci && npx playwright install chromium
 npm test                  # synthetische Messung, ohne Netz
 npm run test:nas          # NAS (Port 8091)
 npm run test:live         # öffentliche Seite, Sollwerte von der NAS (nur im Heimnetz)
-python3 mutants.py        # Gegenprobe: baut Fehler ein, jeder Test muss anschlagen
+python3 mutants.py        # Gegenprobe: baut je Anforderung einen Fehler ein, der passende Test muss anschlagen
 ```
 
 Screenshots liegen danach in `e2e/shots/`. Der User-Agent enthält „bot“, damit die Läufe in Grafana nicht als Besucher zählen.

@@ -1,4 +1,5 @@
 """Prueft die Pruefer: baut je Anforderung einen Fehler in eine Kopie der Seite ein. Jeder muss den passenden Test rot machen.
+Die Animation wird stellvertretend an #chHour geprueft.
 
   python mutants.py
 """
@@ -23,6 +24,7 @@ MUTANTS = [  # (Name, Projekt, Test, alt, neu)
     ("Animation nur einmal", "desktop-light", "#chHour", "if (!isIntersecting) t.classList.remove(\"seen\");", "if (!isIntersecting) ;"),
     ("Animation ohne Uebergang", "desktop-light", "#chHour", ".seen .grow{transition:", ".seen .grow{x-transition:"),
     ("JavaScript-Fehler", "desktop-light", "keine Fehler", "function hideTipX", None),
+    ("aeltere Antwort gewinnt", "desktop-light", "überschreibt die neuere", "    if (no !== loadNo) return;\n", ""),
     ("Collector steht seit 25 Min", "desktop-light", "neueste Daten", None, None),
 ]
 
