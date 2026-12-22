@@ -722,7 +722,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> filter(fn: (r) => r.g > 0)\n  |> map(fn: (r) => ({label: string(v: r.stunde) + \" Uhr\", \"Ausfall oder ≥3 Min\": 100.0 * float(v: r.p) / float(v: r.g), \"Fahrten\": r.g}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> filter(fn: (r) => r.g > 0)\n  |> map(fn: (r) => ({label: string(v: r.stunde), \"Ausfall oder ≥3 Min\": 100.0 * float(v: r.p) / float(v: r.g), \"Fahrten\": r.g}))\n",
           "refId": "A"
         }
       ],
@@ -1564,7 +1564,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_web_stunde\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {n: 0}, fn: (r, accumulator) => ({n: accumulator.n + r.aufrufe}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> map(fn: (r) => ({label: string(v: r.stunde) + \" Uhr\", Aufrufe: r.n}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_web_stunde\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {n: 0}, fn: (r, accumulator) => ({n: accumulator.n + r.aufrufe}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> map(fn: (r) => ({label: string(v: r.stunde), Aufrufe: r.n}))\n",
           "refId": "A"
         }
       ],

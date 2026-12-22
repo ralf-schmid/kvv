@@ -12,6 +12,12 @@ class Grafana(unittest.TestCase):
     def setUp(self):
         self.d = build_dashboard.build()
 
+    def test_stundenachse_nur_zahlen(self):
+        # 24 Balken: mit " Uhr" laufen die Beschriftungen ineinander
+        q = [t["query"] for p in self.d["panels"] for t in p.get("targets", []) if "string(v: r.stunde)" in t["query"]]
+        self.assertEqual(len(q), 2)
+        self.assertNotIn("Uhr", "".join(q))
+
     def test_tagesbalken_stehen_im_eigenen_tag(self):
         # metrics.py stempelt auf den Tagesbeginn: der Balken muss rechts davon liegen (1), nicht im Vortag (-1)
         bars = {p["title"]: p["fieldConfig"]["defaults"]["custom"]["barAlignment"] for p in self.d["panels"]
