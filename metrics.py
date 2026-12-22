@@ -179,7 +179,7 @@ def content_lines(con, d0, d1, now=None):
         av = rep.avg_row(rows)
         # jede Ursache schreiben, auch 0: sonst bleibt nach spaeter Zuordnung der alte Punkt in InfluxDB stehen und zaehlt doppelt
         causes = {**dict.fromkeys([k for k, _ in ticker.CAUSES] + [ticker.UNKNOWN_CAUSE], 0), **av["ursachen"],
-                  "ohne Meldung": av["ohne"], "Meldungslage unbekannt": av["unbekannt"]}
+                  "ohne Meldung": av["ohne"], "Meldungslage unbekannt": av["unbekannt"], "DB-Züge (RB/RE 45)": av["db"]}
         for cause, n in causes.items():
             out.append(line("kvv_ursache", {"ursache": cause or "ohne Angabe"}, {"ausfall": n}, ts))
         t1 = ts + 86400

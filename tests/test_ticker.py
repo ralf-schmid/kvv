@@ -165,6 +165,9 @@ def scenario():
         synth.trip(at(D3, 7, 0), "85540", cancel_from=30),         # Ausfall D3, Meldung seit D1 (Vorlauf ueber zwei Tagesgrenzen)
         synth.trip(at(D2, 13, 0), "85550", cancel_from=10),        # Ausfall, Meldung erst nach Abfahrt
         synth.trip(at(D2, 20, 0), "85560", cancel_from=15),        # Ausfall, Ticker lief nicht -> unbekannt
+        synth.trip(at(D1, 11, 28), "15837", cancel_from=30, line="RB45", hints=("Klimaanlage", "Kurzfristiger Personalausfall")),
+        synth.trip(at(D1, 12, 28), "15843", cancel_from=30, line="RE 45", hints=("Klimaanlage", "nähere Informationen in Kürze")),
+        synth.trip(at(D1, 13, 28), "15839", line="RB45"),          # DB, gefahren
     ]
 
 
@@ -174,7 +177,7 @@ def notices():
                      "Auf der Linie S4 kommt es wegen Engpässen beim Fahrpersonal der AVG zu Fahrtausfällen.",
                      [("85516", "Tullastraße", "10:07", "Albtalbahnhof", "10:22"),
                       ("85433", "Albtalbahnhof", "11:15", "Tullastraße", "11:29")]),
-        synth.notice(101, at(D1, 10, 30), at(D1, 13, 0), "Linie S4: Stellwerkstörung", "Stellwerkstörung im Bereich Grötzingen."),
+        synth.notice(101, at(D1, 10, 30), at(D1, 13, 0), "Linien S4, RB45, RE45: Stellwerkstörung", "Stellwerkstörung im Bereich Grötzingen."),
         synth.notice(102, at(D1, 0, 0), at(D1, 0, 0) + 30 * 86400, "S4 – Einschränkungen in einer Nacht",
                      "Grund: DB InfraGO: Bauarbeiten"),                       # lang, Linie S4: darf nicht pauschal zugeordnet werden
         synth.notice(103, at(D1, 18, 0), at(D3, 9, 0), "Fahrtausfälle S4", "Fahrzeugstörung",
@@ -243,7 +246,15 @@ class Matching(unittest.TestCase):
         plain = rep.build(c.connect(tmp), D1, D4, now=NOW)
         key = lambda d: [(r["trip_key"], r["state"], r["final_delay"], r["cancel_lead_min"]) for r in d["res"]]
         self.assertEqual(key(plain), key(self.data))
-        self.assertTrue(all(r["avg"]["level"] == "keine Daten" for r in plain["res"]))
+        self.assertTrue(all(r["avg"]["level"] in ("keine Daten", "DB") for r in plain["res"]))
+
+    def test_db_trains_are_separate(self):
+        # trotz passender Linienmeldung (101) kein AVG-Bezug; Ausstattung und Platzhalter sind kein Grund
+        self.assertEqual(self.by["15837"]["avg"], dict(level="DB", grund="Kurzfristiger Personalausfall"))
+        self.assertEqual(self.by["15843"]["avg"], dict(level="DB", grund=None))
+        self.assertEqual(rep.avg_label(self.by["15837"]["avg"]), "DB: Kurzfristiger Personalausfall")
+        a = rep.avg_row(self.data["res"])
+        self.assertEqual((a["db"], a["db_gruende"]), (2, {"Kurzfristiger Personalausfall": 1, "kein Grund genannt": 1}))
 
     def test_avg_row(self):
         a = rep.avg_row(self.data["res"])
@@ -270,7 +281,7 @@ class Matching(unittest.TestCase):
         self.assertIn("Betriebsbedingte Fahrtausfälle auf der Linie S4", doc)
         with open(cs, encoding="utf-8-sig") as f:
             head = f.readline().strip().split(";")
-        self.assertEqual(head[-4:], ["AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min"])
+        self.assertEqual(head[-5:], ["AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "DB_Grund"])
 
     def test_replay_identical_including_lead_from_earlier_day(self):
         # Zeitraum D3: Meldung 103 wurde schon an D1 erfasst, vor dem Rand-Tag D2. Replay muss alle

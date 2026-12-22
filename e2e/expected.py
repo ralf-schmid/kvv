@@ -34,7 +34,7 @@ def rows_from(src, d0, d1):
         for r in res:
             s = dt.datetime.fromtimestamp(r["soll"], c.TZ)
             out.append(dict(day=s.date().isoformat(), h=s.hour, wd=s.weekday(), dirc=r["dirc"], line=r["linie"],
-                            state=r["state"], final_delay=r["final_delay"], lead=r["cancel_lead_min"]))
+                            state=r["state"], final_delay=r["final_delay"], lead=r["cancel_lead_min"], avg=r["avg"]))
         return out
     base = src.rstrip("/")
     try:
@@ -44,7 +44,7 @@ def rows_from(src, d0, d1):
             raise
         data = fetch(f"{base}/data.json")
     return [dict(day=t["day"], h=int(t["t"][:2]), wd=dt.date.fromisoformat(t["day"]).weekday(), dirc=t["dirc"], line=t["line"],
-                 state=t["state"], final_delay=t["delay"], lead=t["lead"])
+                 state=t["state"], final_delay=t["delay"], lead=t["lead"], avg=t["avg"])
             for t in data["trips"] if d0.isoformat() <= t["day"] < d1.isoformat()]
 
 
@@ -106,5 +106,5 @@ if __name__ == "__main__":
     week = rows_from(sys.argv[1], w0, TODAY)
     rows, a = [r for r in week if r["day"] >= d0.isoformat()], rep.agg_row(week)
     print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows),
-                          tage=dict(von=w0.isoformat(), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
+                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
                           dayH=collections.Counter(r["day"] for r in rows if r["dirc"] == "H"))))

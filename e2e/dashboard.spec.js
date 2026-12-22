@@ -115,6 +115,17 @@ test("Achsen: alle Beschriftungen da, lesbar, ohne Überlappung", async ({ page,
   expect(bad).toEqual([]);
 });
 
+test("Ursachen: Züge der DB getrennt von den AVG-Meldungen, gleich wie im Bericht", async ({ page }) => {
+  const { bis, tage } = soll(), a = tage.avg;
+  await open(page);
+  await setRange(page, tage.von, bis);
+  await expect(page.locator("#avgNote")).toContainText(`Von ${a.ausfall} gemessenen`);
+  await expect(page.locator("#tbDbCause tbody tr")).toHaveCount(Object.keys(a.db_gruende).length);
+  for (const [grund, n] of Object.entries(a.db_gruende)) {
+    await expect(page.locator("#tbDbCause tbody tr", { hasText: grund }).locator("td").last()).toHaveText(String(n));
+  }
+});
+
 test("Intervall nach Tagen: gleich wie im Bericht, erst ab 5 Messtagen", async ({ page }) => {
   const { von, bis, tage } = soll();
   await open(page);

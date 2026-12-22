@@ -39,6 +39,9 @@ TRAIN_MARGIN_SEC = 3 * 3600     # Zug-Zuordnung: Gueltigkeit +-3 h (Zeiten der M
 LINE_MAX_SPAN_SEC = 30 * 3600   # Linien-Zuordnung nur fuer kurze Meldungen (Stoerung des Tages, keine Bauphasen)
 COVER_SEC = 3600                # Meldungslage gilt als bekannt, wenn die Liste +-1 h um die Abfahrt abgerufen wurde
 
+# Betreiber DB statt AVG: kein Abgleich mit AVG-Meldungen, Grund aus der Fahrplanauskunft (obs.grund)
+DB_LINES = ("RB", "RE")  # shortcut: nach Linie, in Joehlingen stimmt das mit dem Feld operator ueberein; bei Betreiberwechsel anpassen
+
 log = logging.getLogger("ticker")
 STOP = False
 
@@ -380,7 +383,9 @@ def _covered(polls, t):
 
 
 def match(trip, idx):
-    """Meldung zu einer Fahrt. trip: dict mit soll, train_num, linie. Ergebnis: dict mit level Zug|Linie|keine|keine Daten."""
+    """Meldung zu einer Fahrt. trip: dict mit soll, train_num, linie. Ergebnis: dict mit level Zug|Linie|keine|keine Daten|DB."""
+    if str(trip.get("linie") or "").startswith(DB_LINES):
+        return dict(level="DB", grund=trip.get("grund"))
     soll = trip["soll"]
     hits = [n for n in idx["trains"].get(str(trip.get("train_num") or ""), [])
             if n["vf"] is not None and n["vf"] - TRAIN_MARGIN_SEC <= soll <= n["vt"] + TRAIN_MARGIN_SEC]

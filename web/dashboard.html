@@ -199,7 +199,7 @@ ul.meth li{margin-bottom:8px}
   #claims td:nth-child(3)::before{content:"Grund"}
   #claims td:nth-child(4)::before{content:"Nächste Bahn"}
   #claims td:nth-child(5)::before{content:"Wartezeit"}
-  #claims td:nth-child(6)::before{content:"Ursache laut AVG"}
+  #claims td:nth-child(6)::before{content:"Angegebene Ursache"}
   #claims td:nth-child(7)::before{content:"Resttage"}
   #claims td:nth-child(8)::before{content:"Hinweis"}
 }
@@ -361,11 +361,11 @@ ul.meth li{margin-bottom:8px}
       </div>
     </div>
     <div class="block">
-      <h3>Ausfälle und Verkehrsmeldungen der AVG</h3>
+      <h3>Ausfälle und angegebene Ursachen</h3>
       <p class="note" id="avgNote"></p>
       <div class="pair w31">
         <div class="scroll" id="tbAvgNotices" style="max-height:320px"></div>
-        <div class="scroll" id="tbAvgCause"></div>
+        <div><div class="scroll" id="tbAvgCause"></div><div class="scroll" id="tbDbCause" style="margin-top:24px"></div></div>
       </div>
     </div>
   </section>
@@ -424,6 +424,7 @@ ul.meth li{margin-bottom:8px}
       <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
       <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer. Ab 5 Messtagen steht bei den Kennzahlen deshalb ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen und ist nie schmaler als das erste.</li>
       <li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Min archiviert und über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Sie ändern nie die Einstufung einer Fahrt. Die Ursache ist die Angabe der AVG, per Stichwort gruppiert. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Vorlauf ab dem ersten Abruf mit der Meldung; „≥“ = Meldung bestand schon vor Beginn der Archivierung.</li>
+      <li><b>Züge der DB</b> (RB/RE 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis der KVV-Fahrplanauskunft zum ausgefallenen Zug, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>
       <li><b>Mögliche Erstattungsfälle</b> (öffentliche Fassung): Fahrten mit mindestens 30 Min Verspätung sowie Ausfälle, nach denen die nächste gefahrene Bahn gleicher Richtung erst mindestens 30 Min nach der Soll-Abfahrt fuhr. Gemessen wird in Jöhlingen, der KVV prüft die Verspätung am Ziel. Ob die nächste Bahn am gewünschten Ziel hält, ist nicht berücksichtigt. Liegt eine unklare Fahrt dazwischen, zählt der Fall nicht mit.</li>
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
     </ul>
@@ -576,7 +577,9 @@ function agg(rows) {
 }
 function avgAgg(rows) {  // Spiegel von avg_row in report.py
   const lv = r => (r.avg || {}).level;
-  const canc = rows.filter(r => OUT.has(r.state));
+  const canc = rows.filter(r => OUT.has(r.state) && lv(r) !== "DB"), db = rows.filter(r => OUT.has(r.state) && lv(r) === "DB");
+  const gruende = new Map();
+  for (const r of db) { const g = r.avg.grund || "kein Grund genannt"; gruende.set(g, (gruende.get(g) || 0) + 1); }
   const hit = canc.filter(r => lv(r) === "Zug" || lv(r) === "Linie");
   const ursachen = new Map();
   for (const r of hit) ursachen.set(r.avg.cause, (ursachen.get(r.avg.cause) || 0) + 1);
@@ -585,11 +588,13 @@ function avgAgg(rows) {  // Spiegel von avg_row in report.py
     unbekannt: canc.filter(r => lv(r) === "keine Daten").length,
     nachher: hit.filter(r => r.avg.lead_min < 0).length, kurz: hit.filter(r => r.avg.lead_min >= 0 && r.avg.lead_min < 60).length,
     ursachen: [...ursachen].sort((a, b) => b[1] - a[1]),
-    gefahren_trotz: rows.filter(r => r.state === "gefahren" && lv(r) === "Zug").length};
+    gefahren_trotz: rows.filter(r => r.state === "gefahren" && lv(r) === "Zug").length,
+    db: db.length, db_gruende: [...gruende].sort((a, b) => b[1] - a[1])};
 }
 function avgLabel(a) {  // Spiegel von avg_label in report.py
   if (!a || a.level === "keine Daten") return "Meldungslage unbekannt";
   if (a.level === "keine") return "keine Meldung";
+  if (a.level === "DB") return `DB: ${a.grund || "keine Angabe"}`;
   const dur = m => m >= 120 ? `${Math.round(m / 60)} Std.` : `${m} Min`;
   const when = a.lead_min >= 0 ? `${a.lead_ge ? "≥" : ""}${dur(a.lead_min)} vorher` : `${dur(-a.lead_min)} nach Abfahrt`;
   return `${a.cause} · ${a.level === "Zug" ? "Zugnummer" : "nur Linie"} · ${when}`;
@@ -995,7 +1000,7 @@ let sortKey = "soll", sortDir = 1;
 const COLS = [
   ["Datum", r => r.day], ["Soll", r => r.t], ["Linie", r => r.line], ["Richtung", r => DIR[r.dirc] || "?"],
   ["Ziel", r => r.ziel], ["Zug", r => r.zug], ["Ergebnis", r => r.state], ["Verspätung", r => r.delay], ["Vorlauf", r => r.lead],
-  ["AVG-Meldung", r => avgLabel(r.avg)],
+  ["Meldung / Grund", r => avgLabel(r.avg)],
 ];
 const DOT = {ok: "transparent", d3: "var(--o1)", d6: "var(--o2)", out: "var(--o3)", na: "var(--na)"};
 function tripRows(rows) {
@@ -1027,10 +1032,10 @@ function downloadCsv() {
   const rs = tripRows(filtered()), off = DATA.meta.offsets;
   const q = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const lines = [["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis", "Verspaetung_Min", "Ausfall_Vorlauf_Min",
-    ...off.map(o => "Prognose_T-" + o), "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min"].join(";")];
+    ...off.map(o => "Prognose_T-" + o), "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "DB_Grund"].join(";")];
   for (const r of rs) lines.push([r.day, WD[r.wd], r.t, r.line, r.zug, DIR[r.dirc] || "", r.ziel, r.state, r.delay ?? "",
     r.lead == null ? "" : String(r.lead).replace(".", ","), ...r.esc.map(v => v ?? ""), r.school ? "ja" : "nein", r.note,
-    r.avg.id ?? "", r.avg.level, r.avg.cause ?? "", r.avg.lead_min == null ? "" : (r.avg.lead_ge ? "≥" : "") + r.avg.lead_min].map(q).join(";"));
+    r.avg.id ?? "", r.avg.level, r.avg.cause ?? "", r.avg.lead_min == null ? "" : (r.avg.lead_ge ? "≥" : "") + r.avg.lead_min, r.avg.grund ?? ""].map(q).join(";"));
   const blob = new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `fahrten_auswahl_${DATA.meta.von}_${DATA.meta.bis}.csv`; a.click();
@@ -1039,13 +1044,14 @@ function downloadCsv() {
 
 /* ---------- Erstattungsfaelle (berechnet in web.claims) ---------- */
 const EXCL = new Set(["Streik", "extern (Einsatz, Wetter, Unfall)", "Infrastruktur/Bau"]);
+const EXCL_DB = /Reparatur|Stellwerk|Signal|Weiche|Oberleitung|Strecke|Einsatz|Unwetter|Streik/;  // Wortlaut der Fahrplanauskunft
 const deDate = iso => iso.split("-").reverse().join(".");
 function claimHints(r) {
   const h = [];
   if (r.unsure) h.push("Wartezeit unsicher: dazwischen liegt eine Fahrt ohne klare Messung, zählt nicht mit");
   else if (r.wait < 30) h.push("zählt nicht mit; Anspruch nur denkbar, wenn die nächste Bahn nicht an deinem Ziel hält");
   if (Math.max(r.wait, r.delay ?? 0) >= 60) h.push("ab 60 Min am Ziel: Bahn-Fahrgastrechte als Alternative");
-  if (r.avg && EXCL.has(r.avg.cause)) h.push("Ursache kann die Garantie ausschließen");
+  if (r.avg && (EXCL.has(r.avg.cause) || EXCL_DB.test(r.avg.grund ?? ""))) h.push("Ursache kann die Garantie ausschließen");
   return h.join(" · ");
 }
 function renderClaims() {
@@ -1058,7 +1064,7 @@ function renderClaims() {
   $("clNote").textContent = `${pl(n, "Fahrt", "Fahrten")} in den letzten zwei Monaten (Messung seit ${deDate(EMBED.meta.von)}), bei ${n === 1 ? "der" : "denen"} die nächste Bahn erst mindestens 30 Min nach der geplanten Abfahrt in Jöhlingen fuhr. ` +
     "Für die Erstattung zählt deine Verspätung am Ziel; ob sie gezahlt wird, entscheidet der KVV. Richtung und Linie folgen dem Filter oben, der Zeitraum nicht.";
   if (!rs.length) { $("tbClaims").innerHTML = '<div class="empty">Keine Fälle in dieser Auswahl.</div>'; return; }
-  table($("tbClaims"), ["Fahrt", "Linie, Ziel", "Grund", "Nächste Bahn", "Wartezeit", "Ursache laut AVG", "Resttage bis 2-Monats-Frist", "Hinweis", "Antrag"], rs.map((r, i) => [
+  table($("tbClaims"), ["Fahrt", "Linie, Ziel", "Grund", "Nächste Bahn", "Wartezeit", "Angegebene Ursache", "Resttage bis 2-Monats-Frist", "Hinweis", "Antrag"], rs.map((r, i) => [
     `${WD[r.wd]} ${dayLabel(r.day)} ${r.t}`, `${esc(r.line)} ${esc(r.ziel)}`, r.delay == null ? esc(r.state) : `+${r.delay} Min`,
     `${r.next.t} ${esc(r.next.line)}`, r.wait + " Min", `<span title="${esc(r.avg.subject)}">${esc(avgLabel(r.avg))}</span>`,
     `<span><b>${pl(rest(r), "Tag", "Tage")}</b><br><span class="small">bis ${deDate(r.frist)}</span></span>`, esc(claimHints(r)),
@@ -1104,11 +1110,14 @@ function renderNotices() {
 /* ---------- Verkehrsmeldungen der AVG ---------- */
 function renderAvg(rows) {
   const a = avgAgg(rows), t = DATA.ticker || {n: 0, ok: 0};
-  $("avgNote").textContent = `Von ${a.ausfall} gemessenen ${a.ausfall === 1 ? "Ausfall" : "Ausfällen"} ließ sich bei ${a.mit_meldung} eine Meldung der AVG zuordnen ` +
+  $("avgNote").textContent = `Von ${a.ausfall} gemessenen ${a.ausfall === 1 ? "Ausfall" : "Ausfällen"} der AVG (S4) ließ sich bei ${a.mit_meldung} eine Meldung der AVG zuordnen ` +
     `(${a.zug} über die Zugnummer, ${a.linie} nur über die Linie). Ohne Meldung, obwohl die Seite abgerufen wurde: ${a.ohne}. ` +
     `Meldungslage unbekannt: ${a.unbekannt}. Erst nach der Abfahrt gemeldet: ${a.nachher}, weniger als 1 Std. vorher: ${a.kurz}.` +
     (a.gefahren_trotz ? ` ${pl(a.gefahren_trotz, "Fahrt stand", "Fahrten standen")} in einer Ausfallmeldung, ${a.gefahren_trotz === 1 ? "wurde" : "wurden"} in Jöhlingen aber bedient.` : "") +
-    ` Abrufe der Meldungsseite im Zeitraum: ${t.ok} von ${t.n} erfolgreich.`;
+    ` Abrufe der Meldungsseite im Zeitraum: ${t.ok} von ${t.n} erfolgreich.` +
+    (a.db ? ` Dazu ${pl(a.db, "Ausfall", "Ausfälle")} bei Zügen der DB (RB/RE 45): getrennt gezählt, Grund laut KVV-Fahrplanauskunft im Wortlaut.` : "");
+  $("tbDbCause").hidden = !a.db;
+  table($("tbDbCause"), ["Grund bei DB-Zügen", "Ausfälle"], a.db_gruende.map(([k, v]) => [esc(k), v]), [1]);
   table($("tbAvgCause"), ["Ursache laut AVG", "Ausfälle"], a.ursachen.map(([k, v]) => [esc(k), v]), [1]);
   const [from, to] = [DATA.meta.von, DATA.meta.bis];
   const ns = (DATA.avg_notices || []).filter(n => n.day1 >= from && n.day0 < to);
