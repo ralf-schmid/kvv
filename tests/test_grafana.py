@@ -27,6 +27,14 @@ class Grafana(unittest.TestCase):
                      for q in o["properties"] if q["id"] == "unit"]
             self.assertEqual(units, ["string"], p["title"])
 
+    def test_stapel_hat_feste_reihenfolge(self):
+        # Flux liefert die Spalten von Abfrage zu Abfrage anders sortiert, der Stapel wechselte die Farben
+        p = next(p for p in self.d["panels"] if p["title"] == "Probleme je Tag")
+        t = p["transformations"][0]
+        self.assertEqual(t["id"], "organize")
+        self.assertEqual(sorted(t["options"]["indexByName"], key=t["options"]["indexByName"].get),
+                         ["Verspätung 3–5 Min", "ab 6 Min", "Ausfall"])
+
     def test_tagesbalken_stehen_im_eigenen_tag(self):
         # metrics.py stempelt auf den Tagesbeginn: der Balken muss rechts davon liegen (1), nicht im Vortag (-1)
         bars = {p["title"]: p["fieldConfig"]["defaults"]["custom"]["barAlignment"] for p in self.d["panels"]

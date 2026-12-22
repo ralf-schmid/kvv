@@ -136,9 +136,13 @@ def build():
          + '      "Verspätung 3–5 Min": 100.0 * float(v: r.ab3 - r.ab6) / float(v: r.gewertet),\n'
          + '      "ab 6 Min": 100.0 * float(v: r.ab6) / float(v: r.gewertet),\n'
          + '      "Ausfall": 100.0 * float(v: r.ausfall) / float(v: r.gewertet)}))\n')
-    P.append((bars_ts("Probleme je Tag", [target(q)],
-                      "Anteil an den gewerteten Fahrten je Tag, gestapelt wie im Dashboard.",
-                      overrides=[color("Verspätung 3–5 Min", BLUE[0]), color("ab 6 Min", BLUE[1]), color("Ausfall", BLUE[2])]), 14, 9))
+    p = bars_ts("Probleme je Tag", [target(q)],
+                "Anteil an den gewerteten Fahrten je Tag, gestapelt wie im Dashboard.",
+                overrides=[color("Verspätung 3–5 Min", BLUE[0]), color("ab 6 Min", BLUE[1]), color("Ausfall", BLUE[2])])
+    # Flux liefert die Spalten in wechselnder Reihenfolge; ohne Vorgabe wechselt der Stapel die Farben
+    p["transformations"] = [{"id": "organize", "options": {
+        "indexByName": {"Verspätung 3–5 Min": 0, "ab 6 Min": 1, "Ausfall": 2}, "excludeByName": {}, "renameByName": {}}}]
+    P.append((p, 14, 9))
 
     q = (SRC + TAG + fields("gewertet", "problem")
          + '  |> aggregateWindow(every: 1w, offset: 4d, fn: sum, createEmpty: false, timeSrc: "_start")\n'
