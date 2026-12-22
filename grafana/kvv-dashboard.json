@@ -587,6 +587,20 @@
           "sort": "none"
         }
       },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Verspätung 3–5 Min": 0,
+              "ab 6 Min": 1,
+              "Ausfall": 2
+            },
+            "excludeByName": {},
+            "renameByName": {}
+          }
+        }
+      ],
       "id": 8,
       "gridPos": {
         "x": 0,
