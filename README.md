@@ -2,7 +2,7 @@
 
 Erfasst lückenlos, welche Bahn in **Jöhlingen** (KVV-Haltestellen-ID `7001531`) verspätet ist oder ausfällt, in beide Richtungen (Karlsruhe / Bretten–Heilbronn), und erzeugt daraus einen Wochenbericht mit nachprüfbaren Zahlen für AVG, Gemeinde, Landkreis und Verkehrsministerium.
 
-Läuft als vier kleine Docker-Container (nur Python-Standardbibliothek, keine externen Abhängigkeiten außer `tzdata`) auf der UGREEN/TrueNAS.
+Läuft als sechs kleine Docker-Container (nur Python-Standardbibliothek, keine externen Abhängigkeiten außer `tzdata`) auf der UGREEN/TrueNAS.
 
 ## Wie es funktioniert
 
@@ -63,6 +63,19 @@ docker compose logs ticker --tail 5                 # "Verkehrsmeldungen abgeruf
 ```
 
 `./data` am besten auf ein eigenes ZFS-Dataset legen (Snapshots, Quota). Platzbedarf grob 3–10 MB/Tag für die Rohdaten (komprimiert), also 1–4 GB pro Jahr, dazu rund 2 MB/Tag (0,7 GB/Jahr) für die Verkehrsmeldungen. Sie werden nach 730 Tagen gelöscht (`RAW_KEEP_DAYS`, `0` = nie).
+
+### Neue Version einspielen
+
+Im Projektordner auf der NAS:
+
+```bash
+git pull --ff-only
+docker compose up -d --build
+docker compose ps                                   # collector muss wieder "healthy" werden
+docker compose logs publish --tail 5                # "hochgeladen: data.json … KB, index.html … KB"
+```
+
+`--build` ist nötig: Code und Dashboard stecken im Image, ein Neustart allein zeigt weiter die alte Version. Hat sich nur die Oberfläche geändert, genügt `docker compose up -d --build web publish`; der Collector läuft dann ohne Unterbrechung weiter. `data/` und `.env` bleiben unberührt. Zeigt der Browser noch die alte Seite, einmal ohne Cache neu laden.
 
 ## Weboberfläche
 
