@@ -68,7 +68,8 @@ docker compose logs ticker --tail 5                 # "Verkehrsmeldungen abgeruf
 
 `docker compose up -d` startet zusätzlich `bahn-web` auf Port 8080 (nur im Heimnetz, ohne Login, nur lesend). Ist 8080 belegt: `echo WEB_PORT_HOST=8091 > .env` im Projektordner, dann `docker compose up -d` (die `.env` ist nicht versioniert). Sie zeigt:
 
-- Kennzahlen mit 95-%-Konfidenzintervall (Wilson), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
+- Problemquote mit Anteilsbalken (unter 3 Min, 3–5 Min, ab 6 Min, Ausfall) und Kennzahlen mit 95-%-Konfidenzintervall (Wilson), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
+- Bildfahrplan: jede einzelne Fahrt der letzten 7 Tage der Auswahl nach Uhrzeit und Richtung
 - Probleme je Tag (gestapelt: 3–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Problemquote je Abfahrtsstunde und je Wochentag, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
 - Ausfälle gegen Verkehrsmeldungen der AVG: Anteil mit Meldung, Ursache laut AVG, Ausfälle ohne Meldung, Liste der Meldungen zu den eigenen Linien
 - Datenqualität je Tag (Messabdeckung, Soll-Fahrplan vorhanden, vorläufig/endgültig), Hinweise des Betreibers
