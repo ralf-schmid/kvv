@@ -81,4 +81,3 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 8. ~~Wilson-KI~~, ~~Rohdaten 730 Tage~~, ~~Replay~~, ~~Weboberfläche~~: umgesetzt.
 9. Cluster-robuste Unsicherheit: Bootstrap über Tage (Tage statt Fahrten ziehen) als zweites Intervall neben Wilson.
 10. Vorher/Nachher-Vergleich um Fahrplanwechsel oder Baustellen (Zeitraum A vs. B mit Test auf Unterschied der Quoten).
-11. Weboberfläche auf der NAS: „Lade Daten …“ und Fehlermeldungen verschwinden, sobald während des Ladens oder nach einem Ladefehler Richtung, Linie, Farbschema oder Fensterbreite wechseln (`renderAll` schreibt die Kopfzeile aus den alten Daten neu). Nach erfolgreichem Laden stimmt die Anzeige wieder; nach einem Ladefehler bleiben die alten Daten ohne Hinweis stehen. Die öffentliche Fassung lädt nur einmal und ist nicht betroffen. Beim Beheben zuerst einen Test in `e2e/dashboard.spec.js` ergänzen.

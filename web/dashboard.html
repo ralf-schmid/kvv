@@ -1129,7 +1129,7 @@ function renderAll() {
   hideTip();
   const rows = filtered();
   const m = DATA.meta, last = addDays(m.bis, -1);
-  $("sub").textContent = `${deDate(m.von)} bis ${deDate(last)}, ${pl(rows.length, "Fahrt", "Fahrten")} in der Auswahl. Stand ${m.stand}` +
+  $("sub").textContent = note || `${deDate(m.von)} bis ${deDate(last)}, ${pl(rows.length, "Fahrt", "Fahrten")} in der Auswahl. Stand ${m.stand}` +
     (EMBED && !window.KVV_SRC ? " (Export)" : "") + `, KVV-Haltestelle ${m.stop_id}.`;
   const first = !$("root").classList.contains("ready");
   $("root").classList.add("ready");  // vor dem Zeichnen: die Diagramme messen ihre Breite
@@ -1156,6 +1156,7 @@ function rangeDates() {
   return [addDays(end, -Number(v)), end];
 }
 const LOAD_ERR = "Die Daten ließen sich nicht laden. Bitte lade die Seite neu.";
+let note = "";  // Lade- oder Fehlerhinweis; bleibt beim Neuzeichnen stehen, bis Daten da sind
 let loadNo = 0;  // nur die Antwort auf den neuesten Abruf zaehlt; aeltere koennen spaeter eintreffen
 async function load() {
   const [from, to] = rangeDates();
@@ -1165,11 +1166,12 @@ async function load() {
     DATA = {...EMBED, meta: {...EMBED.meta, von: from < EMBED.meta.von ? EMBED.meta.von : from, bis: to > EMBED.meta.bis ? EMBED.meta.bis : to},
       days: EMBED.days.filter(d => d.day >= from && d.day < to), trips: EMBED.trips.filter(t => t.day >= from && t.day < to)};
   } else {
-    $("sub").textContent = "Lade Daten …";
+    $("sub").textContent = note = "Lade Daten …";
     const [ok, body] = await fetch(`api/data?from=${from}&to=${to}`)
       .then(async r => [r.ok, r.ok ? await r.json() : "Fehler beim Laden: " + await r.text()]).catch(() => [false, LOAD_ERR]);
     if (no !== loadNo) return;
-    if (!ok) { $("sub").textContent = body; return; }
+    if (!ok) { $("sub").textContent = note = body; return; }
+    note = "";
     DATA = body;
   }
   fillSelect("fLine", [...new Set(DATA.trips.map(t => t.line))].filter(Boolean).sort());

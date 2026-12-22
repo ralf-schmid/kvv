@@ -282,7 +282,7 @@ async function twoChanges(page) {
     if (!direct) await (how === "ok" ? held[i].fulfill({ response: await held[i].fetch() }) : how === "500" ? held[i].fulfill({ status: 500, body: "kaputt" }) : held[i].abort());
     await page.waitForTimeout(250);              // Zeit, in der eine falsche Antwort die Anzeige ueberschreiben wuerde
   };
-  return { bis, errs, direct, ok: answer("ok"), http500: answer("500"), offline: answer("offline") };
+  return { bis, errs, direct, arrived, ok: answer("ok"), http500: answer("500"), offline: answer("offline") };
 }
 async function expectOnlyDay(page, day, what, n = soll().sample.day[day].n) {
   const de = day.split("-").reverse().join(".");
@@ -332,4 +332,34 @@ test("Filterwechsel: Richtung, während des Ladens gewählt, gilt für die neuen
   await net.ok(1);
   await net.ok(0);
   await expectOnlyDay(page, net.bis, "nur Richtung Karlsruhe", soll().dayH[net.bis]);
+});
+
+// Alles, was die Seite neu zeichnet, ohne Daten zu laden
+const REDRAW = {
+  Richtung: page => page.selectOption("#fDir", "H"),
+  Farbschema: async page => { for (const t of ["dark", "light"]) await page.click(`[data-theme-set=${t}]`); },
+  Fensterbreite: async page => { const v = page.viewportSize(); await page.setViewportSize({ ...v, width: v.width - 20 }); await page.waitForTimeout(300); },
+};
+test("Ladehinweis bleibt stehen, wenn während des Ladens neu gezeichnet wird", async ({ page }) => {
+  const net = await twoChanges(page);
+  for (const [name, redraw] of Object.entries(REDRAW)) {
+    await redraw(page);
+    if (!net.direct) await expect(page.locator("#sub"), name).toHaveText("Lade Daten …", { timeout: 1000 });
+  }
+  await net.ok(1);
+  await expectOnlyDay(page, net.bis, "nach dem Laden", soll().dayH[net.bis]);
+});
+
+test("Fehlermeldung bleibt bis zum nächsten erfolgreichen Laden stehen", async ({ page }) => {
+  const net = await twoChanges(page);
+  await net.http500(1);
+  for (const [name, redraw] of Object.entries(REDRAW)) {
+    await redraw(page);
+    if (!net.direct) await expect(page.locator("#sub"), name).toHaveText("Fehler beim Laden: kaputt", { timeout: 1000 });
+  }
+  await page.fill("#fFrom", soll().von);
+  await net.arrived(3);
+  await net.ok(2);
+  const de = d => d.split("-").reverse().join(".");
+  await expect(page.locator("#sub")).toContainText(`${de(soll().von)} bis ${de(net.bis)}, ${Object.values(soll().dayH).reduce((a, b) => a + b)} Fahrten`);
 });
