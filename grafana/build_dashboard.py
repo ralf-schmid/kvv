@@ -176,7 +176,7 @@ def build():
                              'else if r.wochentag == 3 then "Do" else if r.wochentag == 4 then "Fr" else if r.wochentag == 5 then "Sa" else "So"',
                              "… und je Wochentag", "Ausfall oder ≥3 Min je Wochentag über den Zeitraum."), 6, 8))
     q = (SRC + '  |> filter(fn: (r) => r._measurement == "kvv_ursache" and r._field == "ausfall")\n'
-         '  |> group(columns: ["ursache"])\n  |> sum()\n  |> group()\n  |> sort(columns: ["_value"], desc: true)\n'
+         '  |> group(columns: ["ursache"])\n  |> sum()\n  |> group()\n  |> filter(fn: (r) => r._value > 0)\n  |> sort(columns: ["_value"], desc: true)\n'
          '  |> map(fn: (r) => ({Ursache: r.ursache, "Ausfälle": r._value}))\n')
     P.append((barchart("Ausfälle nach Ursache laut AVG", q, "Ursache",
                        "Gemessene Ausfälle (alle Richtungen) mit zugeordneter AVG-Meldung, Ursache per Stichwort; "

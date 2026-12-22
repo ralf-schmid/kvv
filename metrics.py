@@ -45,6 +45,7 @@ from collections import Counter, defaultdict
 import common as c
 import gold
 import report as rep
+import ticker
 
 ENV = os.environ.get
 INFLUX_URL = ENV("INFLUX_URL", "").rstrip("/")         # z. B. http://influxdb:8086
@@ -176,11 +177,9 @@ def content_lines(con, d0, d1, now=None):
                                      wochentag=dt.date.fromisoformat(day).weekday(), stunde=h, schultag=bool(school)),
                                 ts + h * 3600))
         av = rep.avg_row(rows)
-        causes = dict(av["ursachen"])
-        if av["ohne"]:
-            causes["ohne Meldung"] = av["ohne"]
-        if av["unbekannt"]:
-            causes["Meldungslage unbekannt"] = av["unbekannt"]
+        # jede Ursache schreiben, auch 0: sonst bleibt nach spaeter Zuordnung der alte Punkt in InfluxDB stehen und zaehlt doppelt
+        causes = {**dict.fromkeys([k for k, _ in ticker.CAUSES] + [ticker.UNKNOWN_CAUSE], 0), **av["ursachen"],
+                  "ohne Meldung": av["ohne"], "Meldungslage unbekannt": av["unbekannt"]}
         for cause, n in causes.items():
             out.append(line("kvv_ursache", {"ursache": cause or "ohne Angabe"}, {"ausfall": n}, ts))
         t1 = ts + 86400

@@ -2,6 +2,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,7 +25,7 @@ def parse(lines):
     out = []
     for ln in lines:
         head, fields, ts = ln.rsplit(" ", 2)
-        meas, *tags = head.split(",")
+        meas, *tags = re.split(r"(?<!\\),", head)  # maskierte Kommas gehoeren zum Wert
         f = {}
         for kv in fields.split(","):
             k, v = kv.split("=", 1)
@@ -78,6 +79,30 @@ class Inhalt(unittest.TestCase):
         self.assertTrue(self.get("kvv_betrieb"))
         self.assertEqual(sum(x[2]["ausfall"] for x in self.get("kvv_ursache")),
                          self.get("kvv_tag", richtung="alle")[0][2]["ausfall"])
+
+    def test_spaete_meldung_zaehlt_ausfall_nicht_doppelt(self):
+        # 22.12.2026: Ausfall erst "ohne Meldung" geschrieben, spaeter zugeordnet; der alte Punkt blieb in InfluxDB stehen
+        d = tempfile.mkdtemp(prefix="kvv-ursache-")
+        self.addCleanup(shutil.rmtree, d, True)
+        con, raw = c.connect(os.path.join(d, "bahn.sqlite")), os.path.join(d, "raw")
+        self.addCleanup(con.close)
+        trips = [synth.trip(at(7, 10), "1"), synth.trip(at(7, 40), "2", "R", cancel_from=6)]
+        synth.soll_snapshot(con, raw, D1, trips, at(3, 0))
+        synth.run(con, raw, trips, at(4, 0), at(9, 0))
+        influx = {}  # wie InfluxDB: gleiche Messung, Tags und Zeit ueberschreiben, alles andere bleibt
+
+        def schreiben(now):
+            for meas, tags, f, ts in parse(m.content_lines(con, D1, D1 + dt.timedelta(days=1), now=now)):
+                if meas == "kvv_ursache":
+                    influx[tags["ursache"], ts] = f["ausfall"]
+            return {u: n for (u, _), n in influx.items() if n}
+
+        state = synth.ticker_run(con, raw, [], at(5, 0), at(9, 0))
+        self.assertEqual(schreiben(at(9, 0)), {"ohne\\ Meldung": 1})
+        note = synth.notice(1, at(6, 0), at(12, 0), "S4: Ausfall wegen Weichenstörung", trains=[("2", "A", "07:40", "B", "08:00")],
+                            show_from=at(9, 0))
+        synth.ticker_run(con, raw, [note], at(9, 0), at(10, 0), state=state)
+        self.assertEqual(schreiben(at(10, 0)), {"Infrastruktur/Bau": 1})
 
     def test_messbeginn(self):
         old = c.MESSBEGINN

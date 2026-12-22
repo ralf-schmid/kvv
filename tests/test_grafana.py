@@ -22,6 +22,11 @@ class Grafana(unittest.TestCase):
         # sonst schneidet der rechte Rand den heutigen Balken ab
         self.assertEqual(self.d["time"]["to"], "now/d")
 
+    def test_ursachen_ohne_ausfall_ausgeblendet(self):
+        # metrics.py schreibt jede Ursache, auch mit 0; das Panel zeigt nur vorhandene
+        q = next(p for p in self.d["panels"] if p["title"] == "Ausfälle nach Ursache laut AVG")["targets"][0]["query"]
+        self.assertRegex(q, r"(?s)sum\(\).*r\._value > 0")
+
     def test_json_stammt_aus_dem_generator(self):
         with open(os.path.join(GRAFANA, "kvv-dashboard.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), self.d)
