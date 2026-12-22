@@ -1,0 +1,31 @@
+import json
+import os
+import sys
+import unittest
+
+GRAFANA = os.path.join(os.path.dirname(__file__), "..", "grafana")
+sys.path.insert(0, GRAFANA)
+import build_dashboard  # noqa: E402
+
+
+class Grafana(unittest.TestCase):
+    def setUp(self):
+        self.d = build_dashboard.build()
+
+    def test_tagesbalken_stehen_im_eigenen_tag(self):
+        # metrics.py stempelt auf den Tagesbeginn: der Balken muss rechts davon liegen (1), nicht im Vortag (-1)
+        bars = {p["title"]: p["fieldConfig"]["defaults"]["custom"]["barAlignment"] for p in self.d["panels"]
+                if p["type"] == "timeseries" and p["fieldConfig"]["defaults"]["custom"]["drawStyle"] == "bars"}
+        self.assertEqual(bars, {"Probleme je Tag": 1, "Aufrufe und Besucher je Tag": 1, "Rückmeldungen je Tag nach Art": 1})
+
+    def test_zeitraum_reicht_bis_tagesende(self):
+        # sonst schneidet der rechte Rand den heutigen Balken ab
+        self.assertEqual(self.d["time"]["to"], "now/d")
+
+    def test_json_stammt_aus_dem_generator(self):
+        with open(os.path.join(GRAFANA, "kvv-dashboard.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), self.d)
+
+
+if __name__ == "__main__":
+    unittest.main()

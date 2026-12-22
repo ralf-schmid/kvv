@@ -59,7 +59,7 @@ def bars_ts(title, targets, desc, unit="percent", stacked=True, overrides=None, 
             "interval": interval,
             "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals, "min": 0,
                                          "custom": {"drawStyle": "bars", "fillOpacity": 85, "lineWidth": 0,
-                                                    "barAlignment": -1, "barWidthFactor": 0.8,
+                                                    "barAlignment": 1, "barWidthFactor": 0.8,  # rechts vom Zeitstempel (Tagesbeginn)
                                                     "stacking": {"mode": "normal" if stacked else "none", "group": "A"},
                                                     "showPoints": "never", "spanNulls": False}},
                             "overrides": overrides or []},
@@ -284,7 +284,7 @@ def build():
         "graphTooltip": 1,
         "schemaVersion": 41,
         "version": 1,
-        "time": {"from": "now-28d/d", "to": "now"},
+        "time": {"from": "now-28d/d", "to": "now/d"},  # bis Tagesende, sonst fehlt vom heutigen Balken ein Teil
         "timepicker": {"refresh_intervals": ["15m", "1h", "6h"]},
         "refresh": "1h",
         "description": "Quelle: metrics.py (Repo kvv). Gleiche Klassifikation wie Wochenbericht und Dashboard.",
