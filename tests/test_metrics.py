@@ -59,15 +59,15 @@ class Inhalt(unittest.TestCase):
         a = rep.agg_row(trips)
         (_, _, f, ts), = self.get("kvv_tag", richtung="alle")
         self.assertEqual(ts, rep.day_start(D1))
-        self.assertEqual((f["soll"], f["gewertet"], f["ausfall"], f["ab3"], f["ab6"]),
-                         (a["n"], a["gewertet"], a["ausfall"], a["ab3"], a["ab6"]))
-        self.assertEqual(f["problem"], a["ausfall"] + a["ab3"])
+        self.assertEqual((f["soll"], f["gewertet"], f["ausfall"], f["spaet"], f["ab6"]),
+                         (a["n"], a["gewertet"], a["ausfall"], a["spaet"], a["ab6"]))
+        self.assertEqual(f["problem"], a["ausfall"] + a["spaet"])
         self.assertAlmostEqual(f["problem_pct"], round(a["problem_pct"], 3))
 
     def test_richtungen_ergeben_summe(self):
         alle = self.get("kvv_tag", richtung="alle")[0][2]
         h, r = self.get("kvv_tag", richtung="H")[0][2], self.get("kvv_tag", richtung="R")[0][2]
-        for k in ("soll", "gewertet", "ausfall", "ab3", "problem"):
+        for k in ("soll", "gewertet", "ausfall", "spaet", "problem"):
             self.assertEqual(alle[k], h[k] + r[k], k)
 
     def test_stunden(self):

@@ -53,7 +53,7 @@ def bucket(r):
         return "out"
     if r["state"] == "gefahren":
         d = r["final_delay"] or 0
-        return "d6" if d >= 6 else "d3" if d >= 3 else "ok"
+        return "d6" if d >= 6 else "d3" if d >= rep.SCHWELLE else "ok"
     return "na"
 
 
@@ -64,7 +64,7 @@ def groups(rows, key):
     out = {}
     for k, rs in g.items():
         a = rep.agg_row(rs)
-        out[k] = dict(n=a["n"], base=a["gewertet"], pct=a["problem_pct"], prob=a["ausfall"] + a["ab3"], canc=a["ausfall"], ab3=a["ab3"], ab6=a["ab6"])
+        out[k] = dict(n=a["n"], base=a["gewertet"], pct=a["problem_pct"], prob=a["ausfall"] + a["spaet"], canc=a["ausfall"], spaet=a["spaet"], ab6=a["ab6"])
     return out
 
 
@@ -79,8 +79,8 @@ def sample(rows):
     n = lambda s: sum(r["state"] == s for r in rows)
     hist = collections.Counter(max(0, min(15, r["final_delay"] or 0)) for r in rows if r["state"] == "gefahren")
     return dict(
-        total=dict(n=a["n"], base=a["gewertet"], pct=a["problem_pct"], canc_pct=a["ausfall_pct"], ab3_pct=a["ab3_pct"],
-                   ab6_pct=a["ab6_pct"], avg=a["avg"]),
+        total=dict(n=a["n"], base=a["gewertet"], pct=a["problem_pct"], canc_pct=a["ausfall_pct"], avg=a["avg"]),
+        limits={m: rep.agg_row(rows, m)["problem_pct"] for m in (3, 4, 6)},
         day=groups(rows, lambda r: r["day"]), week=groups(rows, lambda r: monday(r["day"])),
         h=groups(rows, lambda r: r["h"]), wd=groups(rows, lambda r: r["wd"]), heat=groups(rows, lambda r: f"{r['wd']}|{r['h']}"),
         hist=[hist[i] for i in range(16)], plan=collections.Counter(bucket(r) for r in rows),
@@ -106,5 +106,5 @@ if __name__ == "__main__":
     week = rows_from(sys.argv[1], w0, TODAY)
     rows, a = [r for r in week if r["day"] >= d0.isoformat()], rep.agg_row(week)
     print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows),
-                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), label=sorted({rep.avg_label(r["avg"]) for r in week if r["state"] in rep.CANC}), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
+                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), label=sorted({rep.avg_label(r["avg"]) for r in week if r["state"] in rep.CANC}), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall")]), gap=find_gap(rows),
                           dayH=collections.Counter(r["day"] for r in rows if r["dirc"] == "H"))))

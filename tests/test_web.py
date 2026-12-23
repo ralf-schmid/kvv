@@ -26,7 +26,7 @@ class Web(unittest.TestCase):
         web.DB = os.path.join(cls.dir, "bahn.sqlite")
         con = c.connect(web.DB)
         trips = [synth.trip(at(7, 10), "1", delay=4), synth.trip(at(7, 40), "2", "R", cancel_from=6),
-                 synth.trip(at(8, 10), "3", line="RB45")]
+                 synth.trip(at(8, 10), "3", line="RB45"), synth.trip(at(8, 40), "4", line="RE 45")]
         synth.soll_snapshot(con, os.path.join(cls.dir, "raw"), D1, trips, at(3, 0))
         synth.run(con, os.path.join(cls.dir, "raw"), trips, at(4, 0), at(10, 0))
         con.close()
@@ -59,7 +59,7 @@ class Web(unittest.TestCase):
         self.assertEqual(got["1"]["delay"], 4)
         self.assertEqual(got["2"]["state"], "Ausfall (gemeldet)")
         self.assertEqual(got["2"]["lead"], 6.0)
-        self.assertEqual(got["3"]["line"], "RB45")
+        self.assertEqual((got["3"]["line"], got["4"]["line"]), ("RB45", "RB45"))  # KVV nennt dieselbe Linie teils noch RE 45
         self.assertEqual(got["1"]["t"], "07:10")
         self.assertEqual(len(got["1"]["esc"]), len(d["meta"]["offsets"]))
         self.assertEqual([x["day"] for x in d["days"]], [D1.isoformat()])

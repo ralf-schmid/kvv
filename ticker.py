@@ -373,7 +373,7 @@ def load_index(con, t0, t1):
             "WHERE valid_to>=? AND valid_from<? ORDER BY notice_id, source='detail', last_seen", (lo, hi)):
         n = notices.setdefault(nid, dict(id=nid, first=first))
         n["first"] = min(n["first"], first)
-        n.update(vf=vf, vt=vt, lines=set(filter(None, (lines or "").split(","))), cause=cause, subject=subj, listed=nid in listed)
+        n.update(vf=vf, vt=vt, lines={c.linie(x) for x in (lines or "").split(",") if x}, cause=cause, subject=subj, listed=nid in listed)
     return dict(polls=polls, trains=trains, notices=list(notices.values()), start=start)
 
 

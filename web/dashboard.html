@@ -24,8 +24,8 @@
   --page:#f6f8fa;--panel:#e9eef4;--surface-1:#ffffff;--ink:#16212e;--ink-2:#4c5a6a;--grid:#dde4eb;--axis:#8b98a6;
   --border:#c5d0db;--wash:rgba(26,95,166,.10);
   --sign:#0a4a8a;--sign-ink:#ffffff;--sign-2:#c9dcf0;
-  --s1:#1a5fa6;--on-s1:#ffffff;            /* Einzelreihe: Quote „Ausfall oder ≥3 Min“ */
-  --o1:#eb9a3c;--o2:#cf5a1c;--o3:#8a1a1a;  /* ordinal: 3–5 Min, ≥6 Min, Ausfall */
+  --s1:#1a5fa6;--on-s1:#ffffff;            /* Einzelreihe: Problemquote */
+  --o1:#eb9a3c;--o2:#cf5a1c;--o3:#8a1a1a;  /* ordinal: verspätet unter 6 Min, ≥6 Min, Ausfall */
   --calm:#a9b7c5;--na:#8b98a6;
   --ok:#1f7a45;--okwash:rgba(31,122,69,.14);--err:#b3261e;
 }
@@ -74,9 +74,9 @@ h3+.chart{margin-top:14px}
 .sign nav a{white-space:nowrap;color:var(--sign-2);text-decoration:none;font-size:14px;padding:6px 2px}
 .sign :focus-visible{outline-color:var(--sign-ink)}
 h1{font:700 22px/1.2 var(--din);margin-top:28px}
-h1 .stn{display:block;font-size:clamp(64px,21vw,120px);line-height:.95;letter-spacing:-.01em;margin:0 0 10px}
+h1 .stn{display:block;font-size:clamp(48px,16.8vw,120px);line-height:.95;letter-spacing:-.01em;margin:0 0 10px}
 .sub{color:var(--sign-2);font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}
-.theme{display:inline-flex;flex:none}
+.theme{display:inline-flex;flex:none;margin-left:auto}
 .theme button{border:0;background:none;border-radius:8px;width:36px;height:36px;padding:0;display:grid;place-items:center;color:var(--sign-2)}
 .theme button[aria-pressed=true]{background:rgba(255,255,255,.18);color:var(--sign-ink)}
 .theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -104,12 +104,30 @@ button:active,a.cta:active{transform:scale(.97)}
 main{display:none}
 .viz-root:not(.ready) :is(.filters,.sign nav){visibility:hidden}
 .ready main{display:block}
-main>section{margin-top:72px}
-main>section:first-child{margin-top:36px}
+main>section:first-child{margin:36px 0 48px}
+.limit{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:32px}
+.limit .small{flex-basis:100%}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-1)}
+.seg button{border:0;border-radius:0;background:none;padding:9px 14px;font-weight:500}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button[aria-pressed=true]{background:var(--s1)!important;color:var(--on-s1)}
+.seg button:focus-visible{outline-offset:-4px}
+.seg button[aria-pressed=true]:focus-visible{outline-color:var(--on-s1)}
+/* Klappbereiche: die geschlossene Zeile nennt schon das Ergebnis */
+.fold{margin:0;font-size:inherit;border-top:1px solid var(--border)}
+.fold>summary{list-style:none;width:auto;color:var(--ink);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 20px;gap:4px 28px;align-items:center;padding:18px 0;min-height:64px}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary h2{font-size:24px}
+.fold>summary::after{content:"";width:9px;height:9px;border:solid var(--s1);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);justify-self:center;transition:transform .16s var(--ease-out)}
+.fold[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.fold[open]{padding-bottom:48px}
+.fold[open]>summary{padding-bottom:6px}
+.ans{color:var(--ink-2);line-height:1.4;font-variant-numeric:tabular-nums}
+@media (hover:hover){.fold>summary:hover h2{color:var(--s1)}}
+@media (max-width:700px){.fold>summary{grid-template-columns:minmax(0,1fr) 20px}.fold>summary .ans{grid-row:2}.fold>summary::after{grid-area:1/2/3/3}.fold>summary h2{font-size:21px}.seg button{padding:9px 11px}}
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:40px 48px;margin-top:20px}
 .pair>*{min-width:0}
 .pair+.block,.block+.block{margin-top:44px}
-.panel{background:var(--panel);border-radius:14px;padding:28px}
 @media (min-width:960px){.pair.w32{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.pair.w31{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}.pair.w11{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
 /* Antwort: Quote, Anteilsbalken, Kennzahlen */
@@ -163,8 +181,6 @@ summary{cursor:pointer;color:var(--ink-2);padding:4px 0;width:fit-content}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{border-bottom:1px solid var(--grid);padding:8px 10px 8px 0;text-align:left;white-space:nowrap}
 th{color:var(--ink-2);font-weight:600;position:sticky;top:0;background:var(--page);z-index:1}
-.panel th{background:var(--panel)}
-.panel td,.panel th{border-color:var(--border)}
 td.num,th.num{text-align:right;padding-right:18px}
 td.num:last-child,th.num:last-child{padding-right:0}
 .sort{border:0;background:none;padding:0;min-height:0;font-size:inherit;font-weight:inherit;color:inherit;white-space:nowrap}
@@ -175,6 +191,7 @@ ul.meth{font-size:14px;line-height:1.6;padding-left:18px;margin:10px 0;max-width
 ul.meth li{margin-bottom:8px}
 .foot{font-size:13px;color:var(--ink-2);margin-top:64px;padding-bottom:40px}
 .foot p{max-width:90ch}
+.foot p+p{margin-top:8px}
 .foot nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px}
 
 /* Erstattungsfaelle (nur oeffentliche Fassung, window.KVV_SRC) */
@@ -183,7 +200,7 @@ ul.meth li{margin-bottom:8px}
 #claims td:nth-child(6){min-width:120px}
 #claims td:nth-child(8){min-width:180px}
 #claims td:nth-child(1),#claims td:nth-child(4),#claims td:nth-child(5),#claims td:nth-child(7){white-space:nowrap}
-#claims th:last-child,#claims td:last-child{position:sticky;right:0;background:var(--panel);white-space:nowrap;padding-right:0}
+#claims th:last-child,#claims td:last-child{position:sticky;right:0;background:var(--page);white-space:nowrap;padding-right:0}
 #claims th:last-child{z-index:2}
 #claims td:last-child button{font-weight:600;color:var(--s1)}
 @media (max-width:700px){  /* Handy: je Fahrt ein Block statt seitlich scrollen */
@@ -257,10 +274,9 @@ ul.meth li{margin-bottom:8px}
 .fb .done p{margin:4px 0 10px;font-size:14px;color:var(--ink-2)}
 .link{font-size:14px;color:var(--s1);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px}
 @keyframes fbdraw{from{stroke-dashoffset:30}}
-@media (max-width:760px){.sign nav{padding-right:28px;mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}}  /* Handy: Leiste laeuft weiter */
-@media (max-width:560px){.wrap{padding:0 16px}main>section{margin-top:56px}.panel{padding:20px 16px;margin-left:-8px;margin-right:-8px}h2{font-size:26px}}
-@media (prefers-reduced-motion:reduce){.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}.fb .done .ok svg{animation:none}.dlg,button{transition:none}button:active,a.cta:active{transform:none}.fb .spin{animation-duration:2s}}
-@media print{.filters,.toolbar,details,.fb,.theme,.cta,.sign nav{display:none}.sign,.viz-root{background:#fff;color:#000}.sub{color:#444}main>section{margin-top:32px}.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}}
+@media (max-width:560px){.wrap{padding:0 16px}h2{font-size:26px}}
+@media (prefers-reduced-motion:reduce){.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}.fb .done .ok svg{animation:none}.dlg,button,.fold>summary::after{transition:none}button:active,a.cta:active{transform:none}.fb .spin{animation-duration:2s}}
+@media print{.filters,.toolbar,.limit .seg,#limitTitle,.fold details,.fb,.theme,.cta,.sign nav{display:none}.sign,.viz-root{background:#fff;color:#000}.sub{color:#444}.fold>summary::after{display:none}.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}}
 </style>
 <!--DATA-->
 </head>
@@ -269,13 +285,6 @@ ul.meth li{margin-bottom:8px}
 <header class="sign"><div class="wrap">
   <div class="top">
     <nav aria-label="Abschnitte">
-      <a href="#verlauf">Verlauf</a>
-      <a href="#zeiten">Tageszeiten</a>
-      <a href="#ausfaelle">Ausfälle</a>
-      <a href="#plan">Jede Fahrt</a>
-      <a href="#claims" id="navClaims" hidden>Erstattung</a>
-      <a href="#fahrten">Alle Fahrten</a>
-      <a href="#methodik">Methodik</a>
       <a href="#feedback" id="navFb" hidden>Rückmeldung</a>
     </nav>
     <div class="theme" role="group" aria-label="Darstellung">
@@ -300,11 +309,16 @@ ul.meth li{margin-bottom:8px}
 
 <main class="wrap">
   <section>
+    <div class="limit" role="group" aria-labelledby="limitTitle" aria-describedby="limitNote">
+      <span id="limitTitle">Als verspätet zählt eine Fahrt</span>
+      <span class="seg"><button type="button" data-limit="3">ab 3 Min</button><button type="button" data-limit="4">ab 4 Min</button><button type="button" data-limit="6">ab 6 Min</button></span>
+      <span class="small" id="limitNote"></span>
+    </div>
     <div class="answer" id="kpis" aria-live="polite"></div>
   </section>
 
-  <section id="verlauf">
-    <h2>Verlauf</h2>
+  <section id="verlauf"><details class="fold" open>
+    <summary><h2>Verlauf</h2><span class="ans" id="ans-verlauf"></span></summary>
     <div class="pair w32">
       <div>
         <h3>Probleme je Tag</h3>
@@ -314,17 +328,24 @@ ul.meth li{margin-bottom:8px}
         <details><summary>Als Tabelle</summary><div class="scroll" id="tbDaily"></div></details>
       </div>
       <div>
-        <h3>Ausfall oder ≥3 Min Verspätung je Woche</h3>
+        <h3>Ausfall oder ≥<span class="S">4</span> Min Verspätung je Woche</h3>
         <p class="note">Das Band ist das 95-%-Konfidenzintervall (Wilson). Breites Band: wenige Fahrten, Aussage unsicher.</p>
         <div class="chart" id="chWeek" data-label="Liniendiagramm: Problemquote je Kalenderwoche"></div>
         <details><summary>Als Tabelle</summary><div class="scroll" id="tbWeek"></div></details>
       </div>
     </div>
-  </section>
+  </details></section>
 
-  <section id="zeiten">
-    <h2>Wann es hakt</h2>
-    <p class="note">Anteil „Ausfall oder ≥3 Min“ an den gewerteten Fahrten der Auswahl. Bei wenigen Fahrten ist der Wert unsicher, Anzahl und 95-%-KI stehen im Tooltip.</p>
+  <section id="plan"><details class="fold">
+    <summary><h2 id="planTitle"></h2><span class="ans" id="ans-plan"></span></summary>
+    <p class="note" id="planNote"></p>
+    <div class="legend" id="lgPlan"></div>
+    <div class="chart" id="chPlan" data-label="Bildfahrplan: jede Fahrt nach Tag und Uhrzeit. Dieselben Fahrten stehen in der Tabelle „Alle Fahrten“."></div>
+  </details></section>
+
+  <section id="zeiten"><details class="fold">
+    <summary><h2>Wann es hakt</h2><span class="ans" id="ans-zeiten"></span></summary>
+    <p class="note">Anteil „Ausfall oder ≥<span class="S">4</span> Min“ an den gewerteten Fahrten der Auswahl. Bei wenigen Fahrten ist der Wert unsicher, Anzahl und 95-%-KI stehen im Tooltip.</p>
     <div class="pair w31">
       <div>
         <h3>Je Abfahrtsstunde</h3>
@@ -343,10 +364,10 @@ ul.meth li{margin-bottom:8px}
       <div class="chart" id="chHeat" data-label="Heatmap: Problemquote nach Wochentag und Abfahrtsstunde"></div>
       <div class="legend" id="lgHeat" style="margin-top:12px"></div>
     </div>
-  </section>
+  </details></section>
 
-  <section id="ausfaelle">
-    <h2>Verspätungen und Ausfälle</h2>
+  <section id="ausfaelle"><details class="fold">
+    <summary><h2>Verspätungen und Ausfälle</h2><span class="ans" id="ans-ausfaelle"></span></summary>
     <div class="pair w11">
       <div>
         <h3>Verteilung der Verspätungen</h3>
@@ -368,17 +389,10 @@ ul.meth li{margin-bottom:8px}
         <div><div class="scroll" id="tbAvgCause"></div><div class="scroll" id="tbDbCause" style="margin-top:24px"></div></div>
       </div>
     </div>
-  </section>
+  </details></section>
 
-  <section id="plan">
-    <h2 id="planTitle"></h2>
-    <p class="note" id="planNote"></p>
-    <div class="legend" id="lgPlan"></div>
-    <div class="chart" id="chPlan" data-label="Bildfahrplan: jede Fahrt nach Tag und Uhrzeit. Dieselben Fahrten stehen in der Tabelle „Alle Fahrten“."></div>
-  </section>
-
-  <section class="panel" id="claims" hidden>
-    <h2>Mögliche Erstattungsfälle beim KVV</h2>
+  <section id="claims" hidden><details class="fold">
+    <summary><h2>Mögliche Erstattungsfälle beim KVV</h2><span class="ans" id="ans-claims"></span></summary>
     <p class="note" id="clNote"></p>
     <div class="scroll" id="tbClaims" style="max-height:440px"></div>
     <p class="note" style="margin:16px 0 0"><b>Bahn-Fahrgastrechte:</b> Ab 60 Min Verspätung am Ziel kannst du stattdessen die gesetzlichen Fahrgastrechte nutzen (25 % des Fahrpreises der einfachen Fahrt, ab 120 Min 50 %, Auszahlung erst ab 4&nbsp;€). Für dieselbe Fahrt geht nur eines: KVV-Garantie oder Fahrgastrechte. <a href="https://www.fahrgastrechte.info" target="_blank" rel="noopener">fahrgastrechte.info</a></p>
@@ -392,13 +406,13 @@ ul.meth li{margin-bottom:8px}
         <li>Quellen: <a href="https://www.kvv.de/fileadmin/user_upload/kvv/Dateien/Formulare/KVV-Formular_Mobilitaets-und-Puenktlichkeitsgarantie_bf.pdf" target="_blank" rel="noopener">Antrag mit Beförderungsbedingungen § 19</a>, <a href="https://www.kvv.de/fileadmin/user_upload/kvv/Dateien/Flyer/KVV_Flyler_Mobilitaets-und_Puenktlichkeitsgarantie_bf.pdf" target="_blank" rel="noopener">Flyer (Oktober 2025)</a>, <a href="https://www.avg.info/unternehmen/rechtliche-hinweise/fahrgastrechte-im-eisenbahnverkehr.html" target="_blank" rel="noopener">Fahrgastrechte der AVG</a>. Gelesen am 19.12.2026, ohne Gewähr.</li>
       </ul>
     </details>
-  </section>
+  </details></section>
 
-  <section id="fahrten">
-    <h2>Alle Fahrten</h2>
+  <section id="fahrten"><details class="fold">
+    <summary><h2>Alle Fahrten</h2><span class="ans" id="ans-fahrten"></span></summary>
     <div class="toolbar">
       <select id="fState" aria-label="Ergebnis">
-        <option value="">alle Ergebnisse</option><option value="problem" selected>nur Probleme (Ausfall oder ≥3 Min)</option>
+        <option value="">alle Ergebnisse</option><option value="problem" selected>nur Probleme (Ausfall oder verspätet)</option>
         <option value="Ausfall (gemeldet)">Ausfall (gemeldet)</option><option value="verschwunden">verschwunden</option>
         <option value="nie gelistet">nie gelistet</option><option value="gefahren">gefahren</option>
         <option value="unklar">unklar / ohne Echtzeit</option>
@@ -408,23 +422,25 @@ ul.meth li{margin-bottom:8px}
       <span class="small" id="tripCount" role="status"></span>
     </div>
     <div class="scroll" id="tbTrips"></div>
-  </section>
+  </details></section>
 
-  <section id="cardNotices" hidden>
-    <h2>Hinweise des Betreibers im Zeitraum</h2>
+  <section id="cardNotices" hidden><details class="fold">
+    <summary><h2>Hinweise des Betreibers im Zeitraum</h2><span class="ans" id="ans-cardNotices"></span></summary>
     <div class="scroll" id="tbNotices" style="max-height:260px;margin-top:14px"></div>
-  </section>
+  </details></section>
 
-  <section id="methodik">
-    <h2>Methodik und Grenzen</h2>
+  <section id="methodik"><details class="fold">
+    <summary><h2>Methodik und Grenzen</h2><span class="ans" id="ans-methodik">Wie gemessen wird und was die Zahlen nicht sagen</span></summary>
     <div class="pair w32">
     <ul class="meth">
       <li>Verspätung = letzte Echtzeit-Prognose des KVV-Systems kurz vor Abfahrt, keine gemessene Ist-Abfahrt.</li>
+      <li><b>Verspätet</b> ist eine Fahrt standardmäßig ab 4 Min, oben umstellbar auf 3 oder 6. Pünktlich bis 3:59 Min gilt laut <a href="https://www.nvbw.de/fileadmin/user_upload/aufgaben/SPNV-Angebot___Qualitaet_Downloads/bwegt_Qualitaetsranking_Bericht_2HJ_2024_07-05-2025_barrierefrei.pdf" target="_blank" rel="noopener">NVBW-Qualitätsbericht</a> (2. Halbjahr 2024) in den meisten Verkehrsverträgen im Nahverkehr des Landes. Für die Linien in Jöhlingen nennt der Bericht den Wert nicht ausdrücklich, und er misst die Ankunft, hier zählt die prognostizierte Abfahrt. Die Deutsche Bahn wertet <a href="https://dserver.bundestag.de/btd/21/096/2109651.pdf" target="_blank" rel="noopener">erst ab 6 Min</a> als verspätet. Wochenbericht und Voreinstellung nutzen 4 Min.</li>
+      <li><b>RB45:</b> Der frühere RE 45 heißt seit dem Fahrplanwechsel am 13.12.2026 RB 45. Die Fahrplanauskunft führt einzelne Züge weiter als „RE 45“; hier zählen beide als RB45. In den Rohdaten steht der Name unverändert.</li>
       <li><b>Ausfall</b> umfasst: vom System gemeldet (Fahrt oder Halt in Jöhlingen entfällt, letzter Stand vor Abfahrt), <b>verschwunden</b> (mehr als 2 Min vor der Prognose ohne Meldung aus der Liste, Abruf lief lückenlos) und <b>nie gelistet</b> (nur im Soll-Fahrplan). Die beiden letzten sind sehr wahrscheinlich, aber nicht bestätigt; „davon gemeldet“ zeigt die bestätigten.</li>
       <li>Fahrten, deren Abfahrtsfenster in eine Messlücke fällt, sind <b>unklar</b> und zählen nicht als Ausfall.</li>
       <li>95-%-KI nach Wilson unterstellt unabhängige Fahrten. Störungen treffen oft mehrere Fahrten eines Tages; die tatsächliche Unsicherheit ist dann größer. Ab 5 Messtagen steht bei den Kennzahlen deshalb ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen und ist nie schmaler als das erste.</li>
       <li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Min archiviert und über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Sie ändern nie die Einstufung einer Fahrt. Die Ursache ist die Angabe der AVG, per Stichwort gruppiert. Eine Meldung zur Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Vorlauf ab dem ersten Abruf mit der Meldung; „≥“ = Meldung bestand schon vor Beginn der Archivierung.</li>
-      <li><b>Züge der DB</b> (RB/RE 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis der KVV-Fahrplanauskunft zum ausgefallenen Zug, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>
+      <li><b>Züge der DB</b> (RB 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis der KVV-Fahrplanauskunft zum ausgefallenen Zug, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>
       <li><b>Hinweis des KVV bei der S4:</b> Nennt die Fahrplanauskunft zu einem ausgefallenen Zug selbst einen Grund, steht er im Wortlaut als „KVV: …“ neben der Meldung der AVG. Bei verschwundenen Zügen ist es der letzte Hinweis vor dem Verschwinden: Er beschreibt die Störung davor und belegt nicht die Ursache des Ausfalls. Beide Angaben können sich widersprechen, vor allem wenn die AVG-Meldung nur über die Linie zugeordnet ist.</li>
       <li><b>Mögliche Erstattungsfälle</b> (öffentliche Fassung): Fahrten mit mindestens 30 Min Verspätung sowie Ausfälle, nach denen die nächste gefahrene Bahn gleicher Richtung erst mindestens 30 Min nach der Soll-Abfahrt fuhr. Gemessen wird in Jöhlingen, der KVV prüft die Verspätung am Ziel. Ob die nächste Bahn am gewünschten Ziel hält, ist nicht berücksichtigt. Liegt eine unklare Fahrt dazwischen, zählt der Fall nicht mit.</li>
       <li>Dieselbe Klassifikation wie im Wochenbericht; jede Zahl lässt sich aus den archivierten Rohdaten nachrechnen (Replay).</li>
@@ -435,11 +451,11 @@ ul.meth li{margin-bottom:8px}
         <div class="scroll" id="tbDq" style="max-height:420px"></div>
       </div>
     </div>
-  </section>
+  </details></section>
 
-  <section class="panel fb" id="feedback" aria-labelledby="fbTitle" hidden>
-    <h2 id="fbTitle">Rückmeldung</h2>
-    <p class="note">Idee, Lob, Fehler entdeckt? Schreib mir. Die Nachricht geht direkt an den Betreiber dieser Seite.</p>
+  <section class="fb" id="feedback" aria-labelledby="fbTitle" hidden><details class="fold">
+    <summary><h2 id="fbTitle">Rückmeldung</h2><span class="ans" id="ans-feedback">Idee, Lob oder Fehler entdeckt? Schreib mir.</span></summary>
+    <p class="note">Die Nachricht geht direkt an den Betreiber dieser Seite.</p>
     <form id="fbForm" novalidate>
       <div class="fb-grid">
         <div>
@@ -495,11 +511,12 @@ ul.meth li{margin-bottom:8px}
         <button class="link" type="button" id="fbAgain">Noch eine Nachricht schreiben</button>
       </div>
     </div>
-  </section>
+  </details></section>
 </main>
 
 <footer class="foot"><div class="wrap">
   <p>Private Messung von Ralf Schmid, kein offizielles Angebot von KVV oder AVG. Datenquelle: Echtzeit-Fahrplanauskunft (EFA) des KVV und Verkehrsmeldungen der AVG, eigene Auswertung.</p>
+  <p>Mehr wissen? Wie die Messung entstanden ist, steht im <a href="https://www.ralf-schmid.de/blog/2026-12-23-bahn-joehlingen/">Blogpost zur Bahnmessung in Jöhlingen</a>.</p>
   <nav aria-label="Rechtliches"><a href="https://www.ralf-schmid.de/privacy-policy/">Impressum und Datenschutz</a><a href="#feedback" id="fbFootLink" hidden>Rückmeldung</a></nav>
 </div></footer>
 <div class="tip" id="tip" role="tooltip"></div>
@@ -532,6 +549,18 @@ const css = v => getComputedStyle(document.querySelector(".viz-root")).getProper
 const dark = () => css("color-scheme") === "dark";
 
 let DATA = null;
+let S, SERIES;  // S = ab so vielen Minuten gilt eine Fahrt als verspaetet; Standard wie SCHWELLE in report.py
+const LIMIT = {3: "Strenger als die üblichen Maßstäbe. So hat diese Seite bis zum 23.12.2026 gezählt.",
+  4: "Pünktlich bis 3:59 Min: So messen die meisten Verkehrsverträge im Nahverkehr in Baden-Württemberg.",
+  6: "Pünktlich bis 5:59 Min: So misst die Deutsche Bahn."};
+function setLimit(n) {
+  S = n;
+  SERIES = [["d3", `${n}–5 Min`, "--o1"], ["d6", "ab 6 Min", "--o2"], ["out", "Ausfall", "--o3"]].filter(([k]) => n < 6 || k !== "d3");
+  document.querySelectorAll("[data-limit]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.limit === n)));
+  document.querySelectorAll(".S").forEach(e => e.textContent = n);
+  $("limitNote").textContent = LIMIT[n];
+}
+setLimit(4);
 
 /* ---------- Statistik (identisch zu report.py) ---------- */
 function wilson(k, n, z = Z) {
@@ -558,22 +587,20 @@ function agg(rows) {
   const reported = canc.filter(r => r.state === "Ausfall (gemeldet)").length;
   const base = rows.length - unclear;
   const d = driven.map(r => r.delay ?? 0);
-  const ab3 = d.filter(v => v >= 3).length, ab6 = d.filter(v => v >= 6).length;
+  const spaet = d.filter(v => v >= S).length;
   const pct = (a, b) => b ? 100 * a / b : null;
-  const tage = new Map();  // je Tag: gewertet, gefahren, Ausfall, >=3, >=6
+  const tage = new Map();  // je Tag: gewertet, gefahren, Ausfall, verspaetet
   for (const r of rows) {
     if (isUnclear(r.state)) continue;
-    if (!tage.has(r.day)) tage.set(r.day, [0, 0, 0, 0, 0]);
+    if (!tage.has(r.day)) tage.set(r.day, [0, 0, 0, 0]);
     const t = tage.get(r.day), run = r.state === "gefahren", v = run ? r.delay ?? 0 : -1;
-    [true, run, OUT.has(r.state), v >= 3, v >= 6].forEach((hit, i) => t[i] += hit);
+    [true, run, OUT.has(r.state), v >= S].forEach((hit, i) => t[i] += hit);
   }
   const ciTage = (k, i) => wilsonTage([...tage.values()].map(t => [k(t), t[i]]));
-  return {n: rows.length, base, unclear, driven: driven.length, canc: canc.length, reported, ab3, ab6,
+  return {n: rows.length, base, unclear, driven: driven.length, canc: canc.length, reported, spaet,
     canc_pct: pct(canc.length, base), canc_ci: wilson(canc.length, base),
-    ab3_pct: pct(ab3, driven.length), ab3_ci: wilson(ab3, driven.length),
-    ab6_pct: pct(ab6, driven.length), ab6_ci: wilson(ab6, driven.length),
-    prob: canc.length + ab3, prob_pct: pct(canc.length + ab3, base), prob_ci: wilson(canc.length + ab3, base),
-    canc_ct: ciTage(t => t[2], 0), ab3_ct: ciTage(t => t[3], 1), ab6_ct: ciTage(t => t[4], 1), prob_ct: ciTage(t => t[2] + t[3], 0),
+    prob: canc.length + spaet, prob_pct: pct(canc.length + spaet, base), prob_ci: wilson(canc.length + spaet, base),
+    canc_ct: ciTage(t => t[2], 0), prob_ct: ciTage(t => t[2] + t[3], 0),
     avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null};
 }
 function avgAgg(rows) {  // Spiegel von avg_row in report.py
@@ -611,7 +638,7 @@ function addDays(iso, n) { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(
 const berlinToday = () => new Intl.DateTimeFormat("sv-SE", {timeZone: "Europe/Berlin"}).format(new Date());
 function bucket(r) {
   if (OUT.has(r.state)) return "out";
-  if (r.state === "gefahren") return (r.delay ?? 0) >= 6 ? "d6" : (r.delay ?? 0) >= 3 ? "d3" : "ok";
+  if (r.state === "gefahren") return (r.delay ?? 0) >= 6 ? "d6" : (r.delay ?? 0) >= S ? "d3" : "ok";
   return "na";
 }
 
@@ -707,17 +734,15 @@ function renderKpis(rows) {
   const days = DATA.days.filter(d => d.coverage != null);
   const cov = days.length ? days.reduce((s, d) => s + d.coverage, 0) / days.length : null;
   if (!a.base) { $("kpis").innerHTML = '<p class="empty">Keine gewerteten Fahrten in dieser Auswahl. Wähle oben einen längeren Zeitraum oder weniger Filter.</p>'; return; }
-  const parts = [["ok", "unter 3 Min", "--calm"], ...SERIES];
+  const parts = [["ok", `unter ${S} Min`, "--calm"], ...SERIES];
   const facts = [
     ["Ausfallquote", fmt(a.canc_pct, 1, " %"), `${fmtCis(a.canc_ci, a.canc_ct)}<br>${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`],
-    ["Gefahren mit ≥3 Min", fmt(a.ab3_pct, 1, " %"), `${fmtCis(a.ab3_ci, a.ab3_ct)}<br>${pl(a.ab3, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
-    ["Gefahren mit ≥6 Min", fmt(a.ab6_pct, 1, " %"), `${fmtCis(a.ab6_ci, a.ab6_ct)}<br>${pl(a.ab6, "", "")}von ${a.driven.toLocaleString("de-DE")} gefahrenen`],
     ["Ø Verspätung", fmt(a.avg, 1, " Min"), "aller gefahrenen Fahrten"],
     ["Soll-Fahrten (Schiene)", a.n.toLocaleString("de-DE"), `${a.base.toLocaleString("de-DE")} gewertet, ${a.unclear} unklar`],
     ["Messabdeckung", fmt(cov, 1, " %"), "Durchschnitt der Tage"],
   ];
   $("kpis").innerHTML = `<div class="lead"><p class="big">${fmt(a.prob_pct)}<small> %</small></p>` +
-    `<p class="say">der gewerteten Fahrten fielen aus oder fuhren laut letzter Prognose mindestens 3 Minuten zu spät.</p>` +
+    `<p class="say">der gewerteten Fahrten fielen aus oder fuhren laut letzter Prognose mindestens ${S} Minuten zu spät.</p>` +
     `<p class="ci">${a.prob.toLocaleString("de-DE")} von ${a.base.toLocaleString("de-DE")} Fahrten, ${fmtCis(a.prob_ci, a.prob_ct)}</p></div>` +
     `<div><div class="bar" aria-hidden="true">${parts.filter(([k]) => c[k]).map(([k, , v]) => `<i style="flex:${c[k]} 0 0;background:var(${v})"></i>`).join("")}</div>` +
     `<dl class="parts">${parts.map(([k, l, v]) => `<div><dt><i style="background:var(${v})"></i>${l}</dt><dd>${fmt(100 * c[k] / a.base, 1, " %")}<span>${pl(c[k], "Fahrt", "Fahrten")}</span></dd></div>`).join("")}</dl></div>` +
@@ -772,12 +797,11 @@ function renderPlan(rows) {
   const mark = (k, p) => el("path", k === "out" ? {d: p, stroke: css("--o3"), "stroke-width": 2.5, fill: "none"} : {d: p, fill: css({ok: "--calm", na: "--na", d3: "--o1", d6: "--o2"}[k]), stroke: k[0] === "d" ? css("--page") : "none"});
   for (const k in d) if (d[k]) { const p = mark(k, d[k]); p.setAttribute("pointer-events", "none"); s.appendChild(p); }
   const ico = {ok: "M6,2h2v10h-2z", d3: "M2,1h10v12h-10z", d6: "M2,1h10v12h-10z", out: "M3,2l8,10m0,-10l-8,10", na: "M5,5h4v4h-4z"};
-  $("lgPlan").innerHTML = [["ok", "unter 3 Min"], ["d3", "3–5 Min"], ["d6", "ab 6 Min"], ["out", "Ausfall"], ["na", "unklar"]]
+  $("lgPlan").innerHTML = [["ok", `unter ${S} Min`], ...SERIES, ["na", "unklar"]]
     .map(([k, l]) => `<span><svg viewBox="0 0 14 14" aria-hidden="true">${mark(k, ico[k]).outerHTML}</svg>${l}</span>`).join("");
 }
 
 /* ---------- Diagramm: Probleme je Tag ---------- */
-const SERIES = [["d3", "3–5 Min", "--o1"], ["d6", "ab 6 Min", "--o2"], ["out", "Ausfall", "--o3"]];
 function renderDaily(rows) {
   $("lgDaily").innerHTML = SERIES.map(([, l, v]) => `<span><i style="background:var(${v})"></i>${l}</span>`).join("");
   const byDay = new Map(DATA.days.map(d => [d.day, []]));
@@ -817,14 +841,14 @@ function renderDaily(rows) {
     }
     const hr = el("rect", {x: L + band * i, y: T, width: band, height: H - B - T, fill: "transparent"}, s);
     hit(hr, () => `<b>${WD[wdOf(st.day)]} ${dayLabel(st.day)}</b>` +
-      row("Fahrten / gewertet", `${st.a.n} / ${st.a.base}`) + row("3–5 Min", st.c.d3) + row("ab 6 Min", st.c.d6) +
+      row("Fahrten / gewertet", `${st.a.n} / ${st.a.base}`) + (S < 6 ? row(`${S}–5 Min`, st.c.d3) : "") + row("ab 6 Min", st.c.d6) +
       row("Ausfall (davon gemeldet)", `${st.c.out} (${st.a.reported})`) + row("unklar", st.a.unclear) +
       row("Problemquote", fmt(share(st), 1, " %")) + row("95-%-KI", fmtCi(wilson(st.c.d3 + st.c.d6 + st.c.out, st.a.base))) +
       row("Messabdeckung", fmt(st.cov, 1, " %")));
   });
-  table($("tbDaily"), ["Tag", "Fahrten", "gewertet", "3–5 Min", "ab 6 Min", "Ausfall", "davon gemeldet", "unklar", "Problemquote", "95-%-KI", "Abdeckung"],
-    stats.map(st => [`${WD[wdOf(st.day)]} ${dayLabel(st.day)}`, st.a.n, st.a.base, st.c.d3, st.c.d6, st.c.out, st.a.reported, st.a.unclear,
-      fmt(share(st), 1, " %"), fmtCi(wilson(st.c.d3 + st.c.d6 + st.c.out, st.a.base)), fmt(st.cov, 1, " %")]), [1, 2, 3, 4, 5, 6, 7, 8, 10]);
+  table($("tbDaily"), ["Tag", "Fahrten", "gewertet", ...(S < 6 ? [`${S}–5 Min`] : []), "ab 6 Min", "Ausfall", "davon gemeldet", "unklar", "Problemquote", "95-%-KI", "Abdeckung"],
+    stats.map(st => [`${WD[wdOf(st.day)]} ${dayLabel(st.day)}`, st.a.n, st.a.base, ...(S < 6 ? [st.c.d3] : []), st.c.d6, st.c.out, st.a.reported, st.a.unclear,
+      fmt(share(st), 1, " %"), fmtCi(wilson(st.c.d3 + st.c.d6 + st.c.out, st.a.base)), fmt(st.cov, 1, " %")]), S < 6 ? [1, 2, 3, 4, 5, 6, 7, 8, 10] : [1, 2, 3, 4, 5, 6, 7, 9]);
 }
 
 /* ---------- Diagramm: Wochentrend mit KI-Band ---------- */
@@ -857,13 +881,13 @@ function renderWeek(rows) {
       t.textContent = "Wo. " + dayLabel(w.k);
     }
     const hr = el("rect", {x: x(i) - 14, y: T, width: 28, height: H - B - T, fill: "transparent"}, s);
-    hit(hr, () => `<b>Woche ab ${dayLabel(w.k)}</b>` + row("Ausfall oder ≥3 Min", `${w.a.prob} von ${w.a.base}`) +
+    hit(hr, () => `<b>Woche ab ${dayLabel(w.k)}</b>` + row(`Ausfall oder ≥${S} Min`, `${w.a.prob} von ${w.a.base}`) +
       row("Anteil", fmt(w.a.prob_pct, 1, " %")) + row("95-%-KI", fmtCi(w.ci)));
   });
   const last = weeks[weeks.length - 1];
   const t = el("text", {x: Math.min(x(weeks.length - 1) + 8, W - 2), y: y(last.a.prob_pct) - 8, "text-anchor": "end", class: "lbl"}, s);
   t.textContent = fmt(last.a.prob_pct, 1, " %");
-  table($("tbWeek"), ["Woche ab", "gewertet", "Ausfall oder ≥3 Min", "Anteil", "95-%-KI"],
+  table($("tbWeek"), ["Woche ab", "gewertet", `Ausfall oder ≥${S} Min`, "Anteil", "95-%-KI"],
     weeks.map(w => [dayLabel(w.k), w.a.base, w.a.prob, fmt(w.a.prob_pct, 1, " %"), fmtCi(w.ci)]), [1, 2, 3]);
 }
 
@@ -886,10 +910,10 @@ function renderRateBars(host, tb, rows, key, label) {
     if (i % every === 0) { const t = el("text", {x: x + bw / 2, y: H - 6, "text-anchor": "middle", class: "tick"}, s); t.textContent = label(b.k); }
     if (!b.a.base) return;
     const hr = el("rect", {x, y: T, width: bw, height: H - B - T, fill: "transparent"}, s);
-    hit(hr, () => `<b>${label(b.k, true)}</b>` + row("gewertet", b.a.base) + row("Ausfall oder ≥3 Min", b.a.prob) +
+    hit(hr, () => `<b>${label(b.k, true)}</b>` + row("gewertet", b.a.base) + row(`Ausfall oder ≥${S} Min`, b.a.prob) +
       row("Anteil", fmt(b.a.prob_pct, 1, " %")) + row("95-%-KI", fmtCi(b.a.prob_ci)) + row("davon Ausfall", b.a.canc));
   });
-  table(tb, [key === "h" ? "Stunde" : "Tag", "gewertet", "Ausfall oder ≥3 Min", "Anteil", "95-%-KI"],
+  table(tb, [key === "h" ? "Stunde" : "Tag", "gewertet", `Ausfall oder ≥${S} Min`, "Anteil", "95-%-KI"],
     bars.map(b => [label(b.k), b.a.base, b.a.prob, fmt(b.a.prob_pct, 1, " %"), fmtCi(b.a.prob_ci)]), [1, 2, 3]);
 }
 
@@ -924,7 +948,7 @@ function renderHeat(rows) {
       const c = el("rect", {x: x + 1, y: yy + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 2, fill,
         stroke: rs.length ? "none" : css("--grid"), "stroke-width": 1}, s);
       if (rs.length) hit(c, () => `<b>${WD[wd]}, ${h}:00–${h}:59</b>` + row("gewertet", a.base) +
-        row("Ausfall oder ≥3 Min", a.prob) + row("Anteil", a.base ? fmt(a.prob_pct, 1, " %") : "nur unklare Fahrten") +
+        row(`Ausfall oder ≥${S} Min`, a.prob) + row("Anteil", a.base ? fmt(a.prob_pct, 1, " %") : "nur unklare Fahrten") +
         row("95-%-KI", fmtCi(a.prob_ci)) + row("davon Ausfall", a.canc));
     }
   }
@@ -958,8 +982,7 @@ function renderHist(rows) {
     const hr = el("rect", {x: L + band * i, y: T, width: band, height: H - B - T, fill: "transparent"}, s);
     hit(hr, () => `<b>${b.lab} Min</b>` + row("Fahrten", b.n) + row("Anteil", fmt(100 * b.n / d.length, 1, " %")));
   });
-  refLine(s, L + band * 3 - 1, H - B, T - 8, "3 Min");
-  refLine(s, L + band * 6 - 1, H - B, T - 8, "6 Min");
+  refLine(s, L + band * S - 1, H - B, T - 8, `${S} Min`);
   table($("tbHist"), ["Verspätung (Min)", "Fahrten", "Anteil"], bins.map(b => [b.lab, b.n, fmt(100 * b.n / d.length, 1, " %")]), [1, 2]);
 }
 
@@ -1008,7 +1031,7 @@ const DOT = {ok: "transparent", d3: "var(--o1)", d6: "var(--o2)", out: "var(--o3
 function tripRows(rows) {
   const st = $("fState").value, zug = $("fZug").value.trim();
   return rows.filter(r => (!zug || r.zug.includes(zug)) && (!st ||
-    (st === "problem" ? (OUT.has(r.state) || (r.state === "gefahren" && (r.delay ?? 0) >= 3)) :
+    (st === "problem" ? (OUT.has(r.state) || (r.state === "gefahren" && (r.delay ?? 0) >= S)) :
      st === "unklar" ? isUnclear(r.state) : r.state === st)));
 }
 function renderTrips(rows) {
@@ -1062,7 +1085,8 @@ function renderClaims() {
   const rest = r => Math.round((new Date(r.frist) - new Date(today)) / 864e5);
   const rs = EMBED.claims.filter(r => rest(r) >= 0 && (!dir || r.dirc === dir) && (!line || r.line === line)).reverse();
   const n = rs.filter(r => r.wait >= 30 && !r.unsure).length;
-  $("claims").hidden = $("navClaims").hidden = false;
+  $("claims").hidden = false;
+  $("ans-claims").textContent = `${pl(n, "Fahrt", "Fahrten")} mit mindestens 30 Min Wartezeit`;
   $("clNote").textContent = `${pl(n, "Fahrt", "Fahrten")} in den letzten zwei Monaten (Messung seit ${deDate(EMBED.meta.von)}), bei ${n === 1 ? "der" : "denen"} die nächste Bahn erst mindestens 30 Min nach der geplanten Abfahrt in Jöhlingen fuhr. ` +
     "Für die Erstattung zählt deine Verspätung am Ziel; ob sie gezahlt wird, entscheidet der KVV. Richtung und Linie folgen dem Filter oben, der Zeitraum nicht.";
   if (!rs.length) { $("tbClaims").innerHTML = '<div class="empty">Keine Fälle in dieser Auswahl.</div>'; return; }
@@ -1106,6 +1130,7 @@ $("clClose").onclick = () => $("clDlg").close();
 function renderNotices() {
   const seen = new Set(), ns = DATA.notices.filter(n => { const k = n.subj + "|" + n.sub; return !seen.has(k) && seen.add(k); });
   $("cardNotices").hidden = !ns.length;
+  $("ans-cardNotices").textContent = pl(ns.length, "Hinweis", "Hinweise");
   table($("tbNotices"), ["Betrifft", "Meldung", "erstmals gesehen", "zuletzt gesehen"], ns.map(n => [esc(n.subj), esc(n.sub), n.first, n.last]));
 }
 
@@ -1117,7 +1142,7 @@ function renderAvg(rows) {
     `Meldungslage unbekannt: ${a.unbekannt}. Erst nach der Abfahrt gemeldet: ${a.nachher}, weniger als 1 Std. vorher: ${a.kurz}.` +
     (a.gefahren_trotz ? ` ${pl(a.gefahren_trotz, "Fahrt stand", "Fahrten standen")} in einer Ausfallmeldung, ${a.gefahren_trotz === 1 ? "wurde" : "wurden"} in Jöhlingen aber bedient.` : "") +
     ` Abrufe der Meldungsseite im Zeitraum: ${t.ok} von ${t.n} erfolgreich.` +
-    (a.db ? ` Dazu ${pl(a.db, "Ausfall", "Ausfälle")} bei Zügen der DB (RB/RE 45): getrennt gezählt, Grund laut KVV-Fahrplanauskunft im Wortlaut.` : "");
+    (a.db ? ` Dazu ${pl(a.db, "Ausfall", "Ausfälle")} bei Zügen der DB (RB 45): getrennt gezählt, Grund laut KVV-Fahrplanauskunft im Wortlaut.` : "");
   $("tbDbCause").hidden = !a.db;
   table($("tbDbCause"), ["Grund bei DB-Zügen", "Ausfälle"], a.db_gruende.map(([k, v]) => [esc(k), v]), [1]);
   table($("tbAvgCause"), ["Ursache laut AVG", "Ausfälle"], a.ursachen.map(([k, v]) => [esc(k), v]), [1]);
@@ -1155,6 +1180,33 @@ function countUp(group) {  // Kennzahlen zaehlen hoch; am Ende steht wieder gena
   setTimeout(() => { group.counting = false; for (const o of nums) o.n.data = o.text; }, dur + 100);
 }
 
+/* ---------- Klappbereiche ---------- */
+function renderAnswers(rows) {  // Ergebnis in der geschlossenen Zeile; Extremwerte erst ab 15 gewerteten Fahrten
+  const top = (key, src) => {
+    const g = new Map();
+    for (const r of src) (g.get(r[key]) || g.set(r[key], []).get(r[key])).push(r);
+    return [...g].map(([k, v]) => [k, agg(v)]).filter(([, a]) => a.base >= 15 && a.prob).sort((a, b) => b[1].prob_pct - a[1].prob_pct)[0];
+  };
+  const done = new Set(DATA.days.filter(d => d.final).map(d => d.day));  // der laufende Tag ist noch nicht vergleichbar
+  const a = agg(rows), h = top("h", rows), d = top("day", rows.filter(r => done.has(r.day)));
+  const set = (id, t) => { $("ans-" + id).textContent = t; };
+  set("verlauf", d ? `Schlechtester Tag: ${WD[wdOf(d[0])]} ${dayLabel(d[0])} mit ${fmt(d[1].prob_pct, 0, " %")}` : "");
+  set("plan", "Alle Abfahrten der letzten Tage auf einen Blick");
+  set("zeiten", h ? `Höchster Anteil: ${h[0]} bis ${h[0] + 1} Uhr mit ${fmt(h[1].prob_pct, 0, " %")} von ${h[1].base} Fahrten` : "");
+  set("ausfaelle", `${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`);
+  set("fahrten", `${pl(a.prob, "Fahrt", "Fahrten")} mit Problem, mit Suche und CSV`);
+}
+document.querySelectorAll(".fold").forEach(f => f.addEventListener("toggle", () => { if (f.open && DATA) renderAll(); }));  // Diagramme messen ihre Breite erst offen
+function openTarget() {  // Links wie #claims oder #feedback oeffnen ihren Bereich
+  const sec = location.hash && document.getElementById(location.hash.slice(1)), f = sec && sec.querySelector(".fold");
+  if (f) { f.open = true; sec.scrollIntoView(); }
+}
+addEventListener("hashchange", openTarget);
+document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener("click", () => { if (a.hash === location.hash) openTarget(); }));  // gleicher Anker: kein hashchange
+let shut = [];
+addEventListener("beforeprint", () => { shut = [...document.querySelectorAll(".fold:not([open])")]; shut.forEach(f => f.open = true); if (DATA) renderAll(); });
+addEventListener("afterprint", () => { shut.forEach(f => f.open = false); shut = []; });
+
 /* ---------- Ablauf ---------- */
 function renderAll() {
   hideTip();
@@ -1176,9 +1228,9 @@ function renderAll() {
   renderPlan(rows); renderClaims(); renderDaily(rows); renderWeek(rows);
   renderRateBars($("chHour"), $("tbHour"), rows, "h", (h, long) => long ? `${h}:00–${h}:59` : String(h));
   renderRateBars($("chWd"), $("tbWd"), rows, "wd", k => WD[k]);
-  renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices();
+  renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices(); renderAnswers(rows);
   if (first) document.querySelectorAll(".chart").forEach(c => watch.observe(c));
-  if (first && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  if (first) openTarget();
 }
 function rangeDates() {
   const v = $("fRange").value;
@@ -1219,6 +1271,7 @@ $("fFrom").onchange = $("fTo").onchange = load;
 for (const id of ["fDir", "fLine", "fDays", "fWin"]) $(id).onchange = renderAll;
 $("fState").onchange = $("fZug").oninput = () => renderTrips(filtered());
 $("btnCsv").onclick = downloadCsv;
+for (const b of document.querySelectorAll("[data-limit]")) b.onclick = () => { setLimit(+b.dataset.limit); if (DATA) renderAll(); };
 let rT, rW = innerWidth;  // nur Breite: am Handy aendert die Adressleiste beim Scrollen die Hoehe
 addEventListener("resize", () => { if (innerWidth === rW) return; rW = innerWidth; clearTimeout(rT); rT = setTimeout(() => DATA && renderAll(), 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DATA && renderAll());

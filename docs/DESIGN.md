@@ -79,6 +79,10 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 - **Anlass (`CLASSIFY_VERSION` 5):** Der S4 am 21.12. um 7:46 war über die Linie „Personal (AVG)“ zugeordnet, die KVV-Auskunft nannte „Defektes Stellwerk“. Der Hinweis (`obs.grund`) steht jetzt bei S4-Ausfällen neben der AVG-Meldung, er ersetzt sie nicht. Die Zählung „Ursache laut AVG“ bleibt unverändert.
 - **Verschwundene Züge:** letzter Hinweis vor dem Verschwinden (`last_hint`), nur bei der S4. Bei DB-Zügen zählt weiter nur ein Hinweis zur gemeldeten Absage, sonst würden Verspätungsgründe als Ausfallgründe gezählt.
 
+- **RE 45 zählt zur RB45 (`CLASSIFY_VERSION` 6):** Seit dem Fahrplanwechsel am 13.12.2026 heißt die Linie RB 45, die Auskunft nennt einzelne Züge weiter „RE 45“, dieselbe Zugnummer je nach Tag unter beiden Namen. `common.linie` fasst sie bei der Auswertung zusammen; Rohdaten, `obs` und `trips.line` behalten den Originalnamen.
+- **Verspätet ab 4 statt 3 Min (`report.SCHWELLE`):** Anlass war eine Rückmeldung. Pünktlich bis 3:59 Min ist der Maßstab der meisten Verkehrsverträge im Land (NVBW-Qualitätsbericht 2. Hj. 2024), für die Linien in Jöhlingen dort nicht ausdrücklich genannt. Die Weboberfläche bietet auch 3 (bisher) und 6 (DB); der Bericht nennt alle drei Quoten. Die Einstufung der Fahrten ist unberührt. In InfluxDB heißt das Feld jetzt `spaet` (vorher `ab3`), `problem` folgt der neuen Schwelle; beim Start schreibt `metrics.py` alle Tage neu.
+- **Dashboard in Klappbereichen:** native `<details>`, nur Verlauf offen. Diagramme werden beim Öffnen neu gezeichnet, weil sie ihre Breite messen. Verworfen: Tabs, sie verstecken Inhalte und brauchen am Handy eine scrollende Leiste.
+
 ## Roadmap (offen)
 1. Integritätsnachweis der Rohdaten: SHA-256 je Tagesdatei nach Tagesende, Hash-Liste extern hinterlegen (z. B. RFC-3161-Zeitstempel oder Mail an sich selbst). Macht „Daten nachträglich verändert“ widerlegbar.
 2. Informationsfreiheitsanfrage (LIFG BW) an NVBW/AVG nach offiziellen Pünktlichkeits- und Ausfalldaten der S4 für Jöhlingen, als Vergleichswert.

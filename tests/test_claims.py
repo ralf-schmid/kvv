@@ -34,7 +34,7 @@ class Claims(unittest.TestCase):
     def test_verspaetet_aber_andere_bahn_fuhr_frueher(self):
         # S4 +66, RE45 nach 23 Min: gelistet (Ziel evtl. nicht vom RE45 bedient), aber mit kurzer Wartezeit
         x = get(t("06:06", delay=66), t("06:26", delay=3, line="RE45"))["06:06"]
-        self.assertEqual((x["delay"], x["wait"], x["next"]["line"]), (66, 23, "RE45"))
+        self.assertEqual((x["delay"], x["wait"], x["next"]["line"]), (66, 23, "RB45"))
 
     def test_ausfall_zaehlt_ab_30_min_wartezeit(self):
         for state in (OUT, "verschwunden", "nie gelistet"):

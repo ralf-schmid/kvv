@@ -11,7 +11,7 @@ DS = {"type": "influxdb", "uid": "${ds}"}
 HEAD = 'import "timezone"\noption location = timezone.location(name: "Europe/Berlin")\n'
 SRC = 'from(bucket: "${bucket}")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n'
 TAG = '  |> filter(fn: (r) => r._measurement == "kvv_tag" and r.richtung == "${richtung}")\n'
-BLUE = ["#84b9f3", "#257de0", "#0e3d7e"]  # wie das Dashboard: 3-5 Min, >=6 Min, Ausfall
+BLUE = ["#84b9f3", "#257de0", "#0e3d7e"]  # wie das Dashboard: 4-5 Min, >=6 Min, Ausfall
 _id = [0]
 
 
@@ -110,7 +110,7 @@ def by_field_ratio(meas, key, label_expr, desc_title, desc, extra_filter="", all
          + '  |> group()\n'
          + f'  |> sort(columns: ["{key}"])\n'
          + ('' if alle else '  |> filter(fn: (r) => r.g > 0)\n')
-         + f'  |> map(fn: (r) => ({{label: {label_expr}, "Ausfall oder ≥3 Min": {quote}, "Fahrten": r.g}}))\n')
+         + f'  |> map(fn: (r) => ({{label: {label_expr}, "Ausfall oder ≥4 Min": {quote}, "Fahrten": r.g}}))\n')
     p = barchart(desc_title, q, "label", desc,
                  overrides=[{"matcher": {"id": "byName", "options": "Fahrten"},
                              "properties": [{"id": "custom.hideFrom", "value": {"viz": True, "legend": True, "tooltip": False}},
@@ -124,11 +124,11 @@ def build():
 
     # ---------------------------------------------------------- Puenktlichkeit
     P.append((row("Pünktlichkeit – ${richtung:text}"), 24, 1))
-    P.append((ratio_stat("Ausfall oder ≥3 Min", "problem", "gewertet",
+    P.append((ratio_stat("Ausfall oder ≥4 Min", "problem", "gewertet",
                          "Anteil an den gewerteten Fahrten (ohne „unklar“) im Zeitraum. Gleiche Rechnung wie Bericht und Dashboard."), 4, 4))
     P.append((ratio_stat("Ausfallquote", "ausfall", "gewertet",
                          "Ausfall gemeldet, verschwunden oder nie gelistet, Anteil an den gewerteten Fahrten."), 4, 4))
-    P.append((ratio_stat("≥3 Min verspätet", "ab3", "gefahren",
+    P.append((ratio_stat("≥4 Min verspätet", "spaet", "gefahren",
                          "Anteil an den gefahrenen Fahrten, letzte Prognose vor Abfahrt (keine gemessene Ist-Zeit)."), 4, 4))
     P.append((ratio_stat("Ø Verspätung", "verspaetung_summe", "verspaetung_n",
                          "Mittel der letzten Prognose aller gefahrenen Fahrten.", unit="m", factor=1.0), 4, 4))
@@ -139,19 +139,19 @@ def build():
     P.append((stat("Abdeckung Ø", [target(q)], "Anteil der Zeit ohne Messlücke, Mittel der Tage.", "percent", 1,
                    [{"color": "red", "value": None}, {"color": "orange", "value": 90}, {"color": "green", "value": 98}]), 4, 4))
 
-    q = (SRC + TAG + fields("gewertet", "ausfall", "ab3", "ab6")
+    q = (SRC + TAG + fields("gewertet", "ausfall", "spaet", "ab6")
          + '  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")\n'
          + '  |> filter(fn: (r) => r.gewertet > 0)\n'
          + '  |> map(fn: (r) => ({_time: r._time,\n'
-         + '      "Verspätung 3–5 Min": 100.0 * float(v: r.ab3 - r.ab6) / float(v: r.gewertet),\n'
+         + '      "Verspätung 4–5 Min": 100.0 * float(v: r.spaet - r.ab6) / float(v: r.gewertet),\n'
          + '      "ab 6 Min": 100.0 * float(v: r.ab6) / float(v: r.gewertet),\n'
          + '      "Ausfall": 100.0 * float(v: r.ausfall) / float(v: r.gewertet)}))\n')
     p = bars_ts("Probleme je Tag", [target(q)],
                 "Anteil an den gewerteten Fahrten je Tag, gestapelt wie im Dashboard.",
-                overrides=[color("Verspätung 3–5 Min", BLUE[0]), color("ab 6 Min", BLUE[1]), color("Ausfall", BLUE[2])])
+                overrides=[color("Verspätung 4–5 Min", BLUE[0]), color("ab 6 Min", BLUE[1]), color("Ausfall", BLUE[2])])
     # Flux liefert die Spalten in wechselnder Reihenfolge; ohne Vorgabe wechselt der Stapel die Farben
     p["transformations"] = [{"id": "organize", "options": {
-        "indexByName": {"Verspätung 3–5 Min": 0, "ab 6 Min": 1, "Ausfall": 2}, "excludeByName": {}, "renameByName": {}}}]
+        "indexByName": {"Verspätung 4–5 Min": 0, "ab 6 Min": 1, "Ausfall": 2}, "excludeByName": {}, "renameByName": {}}}]
     P.append((p, 14, 9))
 
     q = (SRC + TAG + fields("gewertet", "problem")
@@ -165,7 +165,7 @@ def build():
          + '      return {_time: r._time, "Quote": 100.0 * p, "KI unten": 100.0 * (m - h), "KI oben": 100.0 * (m + h)}\n'
          + '    })\n')
     q = 'import "math"\n' + q
-    wk = {"type": "timeseries", "title": "Wochentrend: Ausfall oder ≥3 Min (95-%-KI nach Wilson)",
+    wk = {"type": "timeseries", "title": "Wochentrend: Ausfall oder ≥4 Min (95-%-KI nach Wilson)",
           "description": "Woche ab Montag. Band = 95-%-Konfidenzintervall nach Wilson; breites Band = wenige Fahrten.",
           "datasource": DS, "targets": [target(q)],
           "fieldConfig": {"defaults": {"unit": "percent", "decimals": 1, "min": 0,
@@ -186,12 +186,12 @@ def build():
     P.append((wk, 10, 9))
 
     P.append((by_field_ratio("kvv_stunde", "stunde", 'string(v: r.stunde)', "Wann es hakt: je Abfahrtsstunde",
-                             "Ausfall oder ≥3 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip). Kein Balken = 0 % oder keine gewertete Fahrt.",
+                             "Ausfall oder ≥4 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip). Kein Balken = 0 % oder keine gewertete Fahrt.",
                              alle=range(24)), 12, 8))
     P.append((by_field_ratio("kvv_stunde", "wochentag",
                              'if r.wochentag == 0 then "Mo" else if r.wochentag == 1 then "Di" else if r.wochentag == 2 then "Mi" '
                              'else if r.wochentag == 3 then "Do" else if r.wochentag == 4 then "Fr" else if r.wochentag == 5 then "Sa" else "So"',
-                             "… und je Wochentag", "Ausfall oder ≥3 Min je Wochentag über den Zeitraum."), 6, 8))
+                             "… und je Wochentag", "Ausfall oder ≥4 Min je Wochentag über den Zeitraum."), 6, 8))
     q = (SRC + '  |> filter(fn: (r) => r._measurement == "kvv_ursache" and r._field == "ausfall")\n'
          '  |> group(columns: ["ursache"])\n  |> sum()\n  |> group()\n  |> filter(fn: (r) => r._value > 0)\n  |> sort(columns: ["_value"], desc: true)\n'
          '  |> map(fn: (r) => ({Ursache: r.ursache, "Ausfälle": r._value}))\n')

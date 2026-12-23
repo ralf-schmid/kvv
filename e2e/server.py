@@ -40,7 +40,7 @@ def main():
         for h in HOURS:
             for m, dirc in ((10, "H"), (40, "R")):
                 n += 1
-                t = synth.trip(at(day, h, m), str(1000 + n), dirc, delay=DELAYS[n * 5 % 13], line="RB45" if n % 9 == 0 else "S4")
+                t = synth.trip(at(day, h, m), str(1000 + n), dirc, delay=DELAYS[n * 5 % 13], line="RE 45" if n % 18 == 0 else "RB45" if n % 9 == 0 else "S4")
                 if n % 17 == 0:
                     t.update(delay=0, cancel_from=[3, 10, 40, 90][n // 17 % 4], hints=("Klimaanlage", "Kurzfristiger Personalausfall"))
                 elif n % 23 == 0:

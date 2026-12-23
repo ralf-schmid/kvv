@@ -101,6 +101,12 @@ def to_epoch(d):
     return int(naive.replace(tzinfo=TZ).timestamp())
 
 
+def linie(name):
+    """Linienname fuer Auswertung und Anzeige. Der RE 45 heisst seit 13.12.2026 RB 45; die Auskunft nennt beide Namen."""
+    s = (name or "").replace(" ", "")
+    return "RB45" if s == "RE45" else s
+
+
 def _as_list(x):
     if x is None:
         return []

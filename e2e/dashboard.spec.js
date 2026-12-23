@@ -14,6 +14,11 @@ async function open(page) {
   await page.goto("");
   await expect(page.locator("#root")).toHaveClass(/ready/, { timeout: 20_000 });
 }
+/* Seite mit allen Bereichen offen; ein geschlossener Bereich zeichnet erst beim Oeffnen in richtiger Breite */
+async function openAll(page) {
+  await open(page);
+  await page.evaluate(async () => { document.querySelectorAll(".fold").forEach(f => f.open = true); await new Promise(r => setTimeout(r, 200)); });
+}
 async function setRange(page, von, bis) {
   // erst die Daten, dann der Umschalter: genau ein Abruf (mehrere parallele koennen sich auf der NAS ueberholen)
   await page.evaluate(([a, b]) => { document.querySelector("#fFrom").value = a; document.querySelector("#fTo").value = b; }, [von, bis]);
@@ -38,19 +43,20 @@ const readChart = (page, id) => page.evaluate(id => {
 const tableRows = (page, id) => page.evaluate(id => [...document.querySelectorAll(`#${id} tbody tr`)].map(r => [...r.cells].map(c => c.textContent)), id);
 
 test("Darstellung: alle Diagramme sichtbar, kein Querscrollen, Farbschema greift, Text lesbar", async ({ page, colorScheme }, info) => {
-  await open(page);
+  await openAll(page);
   const look = () => page.evaluate(ids => {
     const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
     const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return lum(c); } return 1; };
     const contrast = (e, prop) => { const a = lum(getComputedStyle(e)[prop]), b = bg(e.closest("svg")?.parentElement || e); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
     return {
-      page: bg(document.querySelector("main")), over: document.documentElement.scrollWidth - innerWidth,
+      page: bg(document.querySelector("main")), width: document.documentElement.scrollWidth,
       charts: ids.map(id => { const r = document.querySelector(`#${id} svg`)?.getBoundingClientRect(); return { id, w: r?.width || 0, h: r?.height || 0, l: r?.left, r: r?.right }; }),
       worst: Math.min(...[...document.querySelectorAll("svg text.tick, svg text.lbl")].map(e => contrast(e, "fill")), ...[...document.querySelectorAll("main p, main td, main dt, main dd")].filter(e => e.offsetParent).map(e => contrast(e, "color"))),
     };
   }, CHARTS);
   const a = await look();
-  expect(a.over, "Seite scrollt seitlich").toBeLessThanOrEqual(0);
+  // gegen die Geraetebreite, nicht innerWidth: am Handy waechst innerWidth mit dem Ueberlauf mit
+  expect(a.width, "Seite scrollt seitlich").toBeLessThanOrEqual(info.project.use.viewport.width);
   for (const c of a.charts) {
     expect(c.w, `${c.id} Breite`).toBeGreaterThan(200);
     expect(c.h, `${c.id} Höhe`).toBeGreaterThan(60);
@@ -75,9 +81,80 @@ test("Darstellung: alle Diagramme sichtbar, kein Querscrollen, Farbschema greift
   colorScheme === "dark" ? expect(b.page).toBeGreaterThan(.8) : expect(b.page).toBeLessThan(.1);
 });
 
+test("Breite Ersatzschrift (Geräte ohne DIN) sprengt die Seite nicht", async ({ page }, info) => {
+  await open(page);
+  await page.addStyleTag({ content: "*{font-family:Verdana,'DejaVu Sans',sans-serif!important}" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(info.project.use.viewport.width);
+});
+
+test("Schwelle: 4 Min voreingestellt, 3 und 6 rechnen wie der Bericht", async ({ page }) => {
+  const { von, bis, sample: s } = soll();
+  await openAll(page);
+  await setRange(page, von, bis);
+  await expect(page.locator("[data-limit][aria-pressed=true]")).toHaveText("ab 4 Min");
+  for (const m of [4, 3, 6]) {
+    await page.click(`[data-limit="${m}"]`);
+    await expect(page.locator("#kpis .big")).toHaveText(pct(s.limits[m]));
+    await expect(page.locator("#kpis .say")).toContainText(`mindestens ${m} Minuten`);
+    await expect(page.locator("#lgPlan")).toContainText(`unter ${m} Min`);
+    await expect(page.locator("#tbDaily thead th")).toHaveCount(m < 6 ? 11 : 10);
+    await expect(page.locator("#kpis .parts > div")).toHaveCount(m < 6 ? 4 : 3);
+  }
+});
+
+test("Linie: RE 45 erscheint als RB45", async ({ page }) => {
+  await open(page);
+  expect(await page.locator("#fLine option").allTextContents()).toEqual(["Alle Linien", "RB45", "S4"]);
+});
+
+test("Klappbereiche: nur Verlauf offen, Zeile nennt Ergebnis, Tastatur und Anker öffnen", async ({ page, baseURL }) => {
+  await open(page);
+  const openIds = () => page.evaluate(() => [...document.querySelectorAll(".fold[open]")].map(f => f.parentNode.id));
+  expect(await openIds()).toEqual(["verlauf"]);
+  for (const id of ["verlauf", "zeiten", "ausfaelle", "fahrten"]) await expect(page.locator("#ans-" + id)).toHaveText(/\d/);
+  await page.locator("#zeiten summary").first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#chHour svg")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => { const c = document.querySelector("#chHour"); return Math.abs(c.clientWidth - c.querySelector("svg").viewBox.baseVal.width); }), "in richtiger Breite gezeichnet").toBeLessThan(2);
+  await page.goto("about:blank");
+  await page.goto(baseURL + "#methodik");
+  await expect(page.locator("#dqNote")).toBeVisible();
+  await expect(page.locator("#methodik h2")).toBeInViewport();
+  expect(await openIds()).toEqual(["verlauf", "methodik"]);
+});
+
+test("Rückmeldeformular und Blogpost sind erreichbar, Nachricht wird gesendet", async ({ page }) => {
+  test.skip(!!process.env.BASE_URL, "nur lokal: das Formular wird mit einem nachgestellten Dienst geprüft");
+  const sent = [];
+  await page.addInitScript(() => { window.KVV_FEEDBACK = "https://formular.test"; });
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+  await page.route("https://formular.test/**", async r => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    if (r.request().url().endsWith("/api/challenge")) return r.fulfill({ json: { token: "t", salt: "s", bits: 4 }, headers: cors });
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ json: { ok: true }, headers: cors });
+  });
+  await open(page);
+  await expect(page.locator(".foot a[href='https://www.ralf-schmid.de/blog/2026-12-23-bahn-joehlingen/']")).toBeVisible();
+  await expect(page.locator("#feedback summary")).toBeVisible();
+  await expect(page.locator("#fbForm")).toBeHidden();
+  for (const link of ["#navFb", "#fbFootLink"]) {  // zweiter Klick auf denselben Anker muss auch oeffnen
+    await page.click(link);
+    await expect(page.locator("#fbText"), link).toBeVisible();
+    await page.locator("#feedback summary").click();
+    await expect(page.locator("#fbForm")).toBeHidden();
+  }
+  await page.click("#navFb");
+  await page.fill("#fbText", "Testnachricht aus dem Browser-Test");
+  await page.click("#fbSend");
+  await expect(page.locator("#fbDone")).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ kind: "idee", text: "Testnachricht aus dem Browser-Test", token: "t" });
+});
+
 test("Achsen: alle Beschriftungen da, lesbar, ohne Überlappung", async ({ page, isMobile }) => {
   const { von, bis, sample } = soll();
-  await open(page);
+  await openAll(page);
   await setRange(page, von, bis);
   const day = iso => { const [, m, d] = iso.split("-"); return `${WD[(new Date(iso + "T12:00Z").getUTCDay() + 6) % 7]} ${d}.${m}.`; };
   for (const id of ["chDaily", "chWeek", "chHour", "chWd", "chHist"]) {
@@ -117,7 +194,7 @@ test("Achsen: alle Beschriftungen da, lesbar, ohne Überlappung", async ({ page,
 
 test("Ursachen: Züge der DB getrennt von den AVG-Meldungen, gleich wie im Bericht", async ({ page }) => {
   const { bis, tage } = soll(), a = tage.avg;
-  await open(page);
+  await openAll(page);
   await setRange(page, tage.von, bis);
   await expect(page.locator("#avgNote")).toContainText(`Von ${a.ausfall} gemessenen`);
   await expect(page.locator("#tbDbCause tbody tr")).toHaveCount(Object.keys(a.db_gruende).length);
@@ -130,18 +207,18 @@ test("Ursachen: Züge der DB getrennt von den AVG-Meldungen, gleich wie im Beric
 
 test("Intervall nach Tagen: gleich wie im Bericht, erst ab 5 Messtagen", async ({ page }) => {
   const { von, bis, tage } = soll();
-  await open(page);
+  await openAll(page);
   await setRange(page, von, bis);
   await expect(page.locator("#kpis")).not.toContainText("nach Tagen");
   await setRange(page, tage.von, bis);
   await expect(page.locator("#kpis .lead .ci")).toContainText(`nach Tagen ${tage.ci[0]}`);
-  for (const i of [0, 1, 2]) await expect(page.locator("#kpis .facts dd").nth(i)).toContainText(`nach Tagen ${tage.ci[i + 1]}`);
+  await expect(page.locator("#kpis .facts dd").first()).toContainText(`nach Tagen ${tage.ci[1]}`);
 });
 
 test("Stunden ohne Fahrten bleiben als leere Lücke stehen", async ({ page }) => {
   const { gap } = soll();
   expect(gap, "Quelle enthält keine Auswahl mit Stunden ohne Fahrten").not.toBeNull();
-  await open(page);
+  await openAll(page);
   await setRange(page, gap.day, gap.day);
   await page.selectOption("#fDir", gap.dirc);
   await page.selectOption("#fLine", gap.line);
@@ -165,7 +242,7 @@ test("Stunden ohne Fahrten bleiben als leere Lücke stehen", async ({ page }) =>
 
 test("Werte in den Diagrammen stimmen mit der Datenquelle überein", async ({ page }) => {
   const { von, bis, sample: s } = soll();
-  await open(page);
+  await openAll(page);
   await setRange(page, von, bis);
   const near = (got, want, max, what) => expect(Math.abs(got - want), `${what}: gezeichnet ${got?.toFixed(2)}, Quelle ${want.toFixed(2)}`).toBeLessThanOrEqual(max * .006);
 
@@ -173,10 +250,8 @@ test("Werte in den Diagrammen stimmen mit der Datenquelle überein", async ({ pa
   await page.locator("#kpis .facts").scrollIntoViewIfNeeded();
   const fact = i => page.locator("#kpis .facts dd").nth(i);
   await expect(fact(0)).toContainText(pct(s.total.canc_pct));
-  await expect(fact(1)).toContainText(pct(s.total.ab3_pct));
-  await expect(fact(2)).toContainText(pct(s.total.ab6_pct));
-  await expect(fact(3)).toContainText(s.total.avg.toFixed(1).replace(".", ",") + " Min");
-  await expect(fact(4)).toContainText(s.total.n.toLocaleString("de-DE"));
+  await expect(fact(1)).toContainText(s.total.avg.toFixed(1).replace(".", ",") + " Min");
+  await expect(fact(2)).toContainText(s.total.n.toLocaleString("de-DE"));
 
   for (const [id, tb, key] of [["chHour", "tbHour", "h"], ["chWd", "tbWd", "wd"]]) {
     const c = await readChart(page, id), ks = Object.keys(s[key]).map(Number), k0 = Math.min(...ks), rows = await tableRows(page, tb);
@@ -191,7 +266,7 @@ test("Werte in den Diagrammen stimmen mit der Datenquelle überein", async ({ pa
   days.forEach((k, i) => {
     const e = s.day[k], tops = d.bars.filter(b => Math.abs(b.cx - d.xs[i].x) < 2).map(b => b.top);
     near(tops.length ? Math.max(...tops) : 0, e.pct || 0, d.max, `chDaily ${k}`);
-    expect(dt[i].slice(1, 6), `tbDaily ${k}`).toEqual([e.n, e.base, e.ab3 - e.ab6, e.ab6, e.canc].map(String));
+    expect(dt[i].slice(1, 6), `tbDaily ${k}`).toEqual([e.n, e.base, e.spaet - e.ab6, e.ab6, e.canc].map(String));
   });
   const w = await readChart(page, "chWeek");
   Object.keys(s.week).sort().filter(k => s.week[k].base).forEach((k, i) => near(w.dots[i].v, s.week[k].pct, w.max, `chWeek ${k}`));
@@ -226,7 +301,7 @@ test("Werte in den Diagrammen stimmen mit der Datenquelle überein", async ({ pa
 });
 
 for (const sel of [...GROWING.map(id => "#" + id), "#chPlan", "#kpis > :has(.bar)"]) test(`Animation läuft bei jedem Hereinscrollen erneut: ${sel}`, async ({ page }) => {
-  await open(page);
+  await openAll(page);
   // Fortschritt 0 = Start, 1 = fertig; dass dazwischen animiert wird, melden die Transition-Ereignisse (unabhaengig von der Framerate)
   const replay = sel => page.evaluate(async sel => {
     const root = document.querySelector(sel), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -261,7 +336,7 @@ test("keine Fehler in der Konsole und keine fehlgeschlagenen Abrufe", async ({ p
   page.on("pageerror", e => errs.push("pageerror: " + e.message));
   page.on("requestfailed", r => errs.push("requestfailed: " + r.url()));
   page.on("response", r => r.status() >= 400 && errs.push(`HTTP ${r.status()}: ${r.url()}`));
-  await open(page);
+  await openAll(page);
   for (const [id, v] of [["#fDir", "H"], ["#fDir", ""], ["#fDays", "free"], ["#fDays", ""], ["#fRange", "7"], ["#fState", ""]]) await page.selectOption(id, v);
   for (const t of ["dark", "light", "auto"]) await page.click(`[data-theme-set=${t}]`);
   await page.click("button.sort >> nth=1");
@@ -272,7 +347,7 @@ test("keine Fehler in der Konsole und keine fehlgeschlagenen Abrufe", async ({ p
 test("neueste Daten sind jünger als 15 Minuten", async ({ page }) => {
   let data;
   page.on("response", async r => { if (/data\.json|api\/data/.test(r.url())) data = r.json(); });
-  await open(page);
+  await openAll(page);
   const stand = /Stand (\d\d)\.(\d\d)\.(\d{4}) (\d\d:\d\d)/.exec(await page.locator("#sub").textContent());
   expect(stand, "Seite nennt keinen Stand").not.toBeNull();
   const d = await data, now = Date.now() / 1e3, last = d.days[d.days.length - 1];
@@ -291,7 +366,7 @@ test("neueste Daten sind jünger als 15 Minuten", async ({ page }) => {
    Die oeffentliche Seite filtert im Browser ohne Abruf; dort muss dasselbe Ergebnis ohne Zutun stehen. */
 async function twoChanges(page) {
   const { von, bis } = soll(), held = [], errs = [];
-  await open(page);
+  await openAll(page);
   page.on("pageerror", e => errs.push(e.message));
   await page.route("**/api/data*", route => { held.push(route); });
   const direct = await page.evaluate(() => !!window.KVV_SRC);

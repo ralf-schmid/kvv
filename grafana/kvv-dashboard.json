@@ -118,7 +118,7 @@
     },
     {
       "type": "stat",
-      "title": "Ausfall oder ≥3 Min",
+      "title": "Ausfall oder ≥4 Min",
       "description": "Anteil an den gewerteten Fahrten (ohne „unklar“) im Zeitraum. Gleiche Rechnung wie Bericht und Dashboard.",
       "datasource": {
         "type": "influxdb",
@@ -130,7 +130,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"problem\" or r._field == \"gewertet\")\n  |> map(fn: (r) => ({r with _value: float(v: r._value)}))\n  |> sum()\n  |> group(columns: [\"_measurement\"])\n  |> pivot(rowKey: [\"_measurement\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gewertet > 0.0)\n  |> map(fn: (r) => ({_time: now(), \"Ausfall oder ≥3 Min\": 100.0 * float(v: r.problem) / float(v: r.gewertet)}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"problem\" or r._field == \"gewertet\")\n  |> map(fn: (r) => ({r with _value: float(v: r._value)}))\n  |> sum()\n  |> group(columns: [\"_measurement\"])\n  |> pivot(rowKey: [\"_measurement\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gewertet > 0.0)\n  |> map(fn: (r) => ({_time: now(), \"Ausfall oder ≥4 Min\": 100.0 * float(v: r.problem) / float(v: r.gewertet)}))\n",
           "refId": "A"
         }
       ],
@@ -240,7 +240,7 @@
     },
     {
       "type": "stat",
-      "title": "≥3 Min verspätet",
+      "title": "≥4 Min verspätet",
       "description": "Anteil an den gefahrenen Fahrten, letzte Prognose vor Abfahrt (keine gemessene Ist-Zeit).",
       "datasource": {
         "type": "influxdb",
@@ -252,7 +252,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"ab3\" or r._field == \"gefahren\")\n  |> map(fn: (r) => ({r with _value: float(v: r._value)}))\n  |> sum()\n  |> group(columns: [\"_measurement\"])\n  |> pivot(rowKey: [\"_measurement\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gefahren > 0.0)\n  |> map(fn: (r) => ({_time: now(), \"≥3 Min verspätet\": 100.0 * float(v: r.ab3) / float(v: r.gefahren)}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"spaet\" or r._field == \"gefahren\")\n  |> map(fn: (r) => ({r with _value: float(v: r._value)}))\n  |> sum()\n  |> group(columns: [\"_measurement\"])\n  |> pivot(rowKey: [\"_measurement\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gefahren > 0.0)\n  |> map(fn: (r) => ({_time: now(), \"≥4 Min verspätet\": 100.0 * float(v: r.spaet) / float(v: r.gefahren)}))\n",
           "refId": "A"
         }
       ],
@@ -504,7 +504,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"gewertet\" or r._field == \"ausfall\" or r._field == \"ab3\" or r._field == \"ab6\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gewertet > 0)\n  |> map(fn: (r) => ({_time: r._time,\n      \"Verspätung 3–5 Min\": 100.0 * float(v: r.ab3 - r.ab6) / float(v: r.gewertet),\n      \"ab 6 Min\": 100.0 * float(v: r.ab6) / float(v: r.gewertet),\n      \"Ausfall\": 100.0 * float(v: r.ausfall) / float(v: r.gewertet)}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_tag\" and r.richtung == \"${richtung}\")\n  |> filter(fn: (r) => r._field == \"gewertet\" or r._field == \"ausfall\" or r._field == \"spaet\" or r._field == \"ab6\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> filter(fn: (r) => r.gewertet > 0)\n  |> map(fn: (r) => ({_time: r._time,\n      \"Verspätung 4–5 Min\": 100.0 * float(v: r.spaet - r.ab6) / float(v: r.gewertet),\n      \"ab 6 Min\": 100.0 * float(v: r.ab6) / float(v: r.gewertet),\n      \"Ausfall\": 100.0 * float(v: r.ausfall) / float(v: r.gewertet)}))\n",
           "refId": "A"
         }
       ],
@@ -532,7 +532,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Verspätung 3–5 Min"
+              "options": "Verspätung 4–5 Min"
             },
             "properties": [
               {
@@ -592,7 +592,7 @@
           "id": "organize",
           "options": {
             "indexByName": {
-              "Verspätung 3–5 Min": 0,
+              "Verspätung 4–5 Min": 0,
               "ab 6 Min": 1,
               "Ausfall": 2
             },
@@ -611,7 +611,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Wochentrend: Ausfall oder ≥3 Min (95-%-KI nach Wilson)",
+      "title": "Wochentrend: Ausfall oder ≥4 Min (95-%-KI nach Wilson)",
       "description": "Woche ab Montag. Band = 95-%-Konfidenzintervall nach Wilson; breites Band = wenige Fahrten.",
       "datasource": {
         "type": "influxdb",
@@ -725,7 +725,7 @@
     {
       "type": "barchart",
       "title": "Wann es hakt: je Abfahrtsstunde",
-      "description": "Ausfall oder ≥3 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip). Kein Balken = 0 % oder keine gewertete Fahrt.",
+      "description": "Ausfall oder ≥4 Min je Abfahrtsstunde über den Zeitraum. Wenige Fahrten je Stunde = unsicher (Fahrten im Tooltip). Kein Balken = 0 % oder keine gewertete Fahrt.",
       "datasource": {
         "type": "influxdb",
         "uid": "${ds}"
@@ -736,7 +736,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"array\"\nimport \"internal/debug\"\nimport \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\ndaten = from(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> keep(columns: [\"stunde\", \"gewertet\", \"problem\"])\nunion(tables: [daten, array.from(rows: [{stunde: 0, gewertet: 0, problem: 0}, {stunde: 1, gewertet: 0, problem: 0}, {stunde: 2, gewertet: 0, problem: 0}, {stunde: 3, gewertet: 0, problem: 0}, {stunde: 4, gewertet: 0, problem: 0}, {stunde: 5, gewertet: 0, problem: 0}, {stunde: 6, gewertet: 0, problem: 0}, {stunde: 7, gewertet: 0, problem: 0}, {stunde: 8, gewertet: 0, problem: 0}, {stunde: 9, gewertet: 0, problem: 0}, {stunde: 10, gewertet: 0, problem: 0}, {stunde: 11, gewertet: 0, problem: 0}, {stunde: 12, gewertet: 0, problem: 0}, {stunde: 13, gewertet: 0, problem: 0}, {stunde: 14, gewertet: 0, problem: 0}, {stunde: 15, gewertet: 0, problem: 0}, {stunde: 16, gewertet: 0, problem: 0}, {stunde: 17, gewertet: 0, problem: 0}, {stunde: 18, gewertet: 0, problem: 0}, {stunde: 19, gewertet: 0, problem: 0}, {stunde: 20, gewertet: 0, problem: 0}, {stunde: 21, gewertet: 0, problem: 0}, {stunde: 22, gewertet: 0, problem: 0}, {stunde: 23, gewertet: 0, problem: 0}])])\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> map(fn: (r) => ({label: string(v: r.stunde), \"Ausfall oder ≥3 Min\": if r.g > 0 then 100.0 * float(v: r.p) / float(v: r.g) else debug.null(type: \"float\"), \"Fahrten\": r.g}))\n",
+          "query": "import \"array\"\nimport \"internal/debug\"\nimport \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\ndaten = from(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> keep(columns: [\"stunde\", \"gewertet\", \"problem\"])\nunion(tables: [daten, array.from(rows: [{stunde: 0, gewertet: 0, problem: 0}, {stunde: 1, gewertet: 0, problem: 0}, {stunde: 2, gewertet: 0, problem: 0}, {stunde: 3, gewertet: 0, problem: 0}, {stunde: 4, gewertet: 0, problem: 0}, {stunde: 5, gewertet: 0, problem: 0}, {stunde: 6, gewertet: 0, problem: 0}, {stunde: 7, gewertet: 0, problem: 0}, {stunde: 8, gewertet: 0, problem: 0}, {stunde: 9, gewertet: 0, problem: 0}, {stunde: 10, gewertet: 0, problem: 0}, {stunde: 11, gewertet: 0, problem: 0}, {stunde: 12, gewertet: 0, problem: 0}, {stunde: 13, gewertet: 0, problem: 0}, {stunde: 14, gewertet: 0, problem: 0}, {stunde: 15, gewertet: 0, problem: 0}, {stunde: 16, gewertet: 0, problem: 0}, {stunde: 17, gewertet: 0, problem: 0}, {stunde: 18, gewertet: 0, problem: 0}, {stunde: 19, gewertet: 0, problem: 0}, {stunde: 20, gewertet: 0, problem: 0}, {stunde: 21, gewertet: 0, problem: 0}, {stunde: 22, gewertet: 0, problem: 0}, {stunde: 23, gewertet: 0, problem: 0}])])\n  |> group(columns: [\"stunde\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"stunde\"])\n  |> map(fn: (r) => ({label: string(v: r.stunde), \"Ausfall oder ≥4 Min\": if r.g > 0 then 100.0 * float(v: r.p) / float(v: r.g) else debug.null(type: \"float\"), \"Fahrten\": r.g}))\n",
           "refId": "A"
         }
       ],
@@ -822,7 +822,7 @@
     {
       "type": "barchart",
       "title": "… und je Wochentag",
-      "description": "Ausfall oder ≥3 Min je Wochentag über den Zeitraum.",
+      "description": "Ausfall oder ≥4 Min je Wochentag über den Zeitraum.",
       "datasource": {
         "type": "influxdb",
         "uid": "${ds}"
@@ -833,7 +833,7 @@
             "type": "influxdb",
             "uid": "${ds}"
           },
-          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"wochentag\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"wochentag\"])\n  |> filter(fn: (r) => r.g > 0)\n  |> map(fn: (r) => ({label: if r.wochentag == 0 then \"Mo\" else if r.wochentag == 1 then \"Di\" else if r.wochentag == 2 then \"Mi\" else if r.wochentag == 3 then \"Do\" else if r.wochentag == 4 then \"Fr\" else if r.wochentag == 5 then \"Sa\" else \"So\", \"Ausfall oder ≥3 Min\": 100.0 * float(v: r.p) / float(v: r.g), \"Fahrten\": r.g}))\n",
+          "query": "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\nfrom(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"kvv_stunde\" and r.richtung == \"${richtung}\")\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group(columns: [\"wochentag\"])\n  |> reduce(identity: {g: 0, p: 0}, fn: (r, accumulator) => ({g: accumulator.g + r.gewertet, p: accumulator.p + r.problem}))\n  |> group()\n  |> sort(columns: [\"wochentag\"])\n  |> filter(fn: (r) => r.g > 0)\n  |> map(fn: (r) => ({label: if r.wochentag == 0 then \"Mo\" else if r.wochentag == 1 then \"Di\" else if r.wochentag == 2 then \"Mi\" else if r.wochentag == 3 then \"Do\" else if r.wochentag == 4 then \"Fr\" else if r.wochentag == 5 then \"Sa\" else \"So\", \"Ausfall oder ≥4 Min\": 100.0 * float(v: r.p) / float(v: r.g), \"Fahrten\": r.g}))\n",
           "refId": "A"
         }
       ],

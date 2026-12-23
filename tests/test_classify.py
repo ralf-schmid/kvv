@@ -150,7 +150,7 @@ class Hilfsfunktionen(unittest.TestCase):
         self.assertFalse(rep.is_school_day(dt.date(2026, 12, 19), ferien))  # Samstag
 
     def test_agg_row_trennt_gemeldet_und_wahrscheinlich(self):
-        rows = [dict(state="gefahren", final_delay=d) for d in (0, 2, 3, 7)]
+        rows = [dict(state="gefahren", final_delay=d) for d in (0, 3, 4, 7)]
         rows += [dict(state="Ausfall (gemeldet)", final_delay=None),
                  dict(state="verschwunden", final_delay=None),
                  dict(state="unklar (Messluecke)", final_delay=None),
@@ -158,9 +158,14 @@ class Hilfsfunktionen(unittest.TestCase):
         a = rep.agg_row(rows)
         self.assertEqual((a["n"], a["gewertet"], a["unklar"]), (8, 6, 2))
         self.assertEqual((a["ausfall"], a["ausfall_gemeldet"]), (2, 1))
-        self.assertEqual((a["ab3"], a["ab6"]), (2, 1))
-        self.assertAlmostEqual(a["ab3_pct"], 50.0)
+        self.assertEqual((a["spaet"], a["ab6"]), (2, 1))
+        self.assertAlmostEqual(a["spaet_pct"], 50.0)
         self.assertAlmostEqual(a["problem_pct"], 100.0 * 4 / 6)
+        # andere Schwelle: 3 zaehlt die Fahrt mit +3 dazu, 6 nur die mit +7; Ausfaelle und gewertete Fahrten bleiben gleich
+        for ab, n in ((3, 3), (6, 1)):
+            b = rep.agg_row(rows, ab)
+            self.assertEqual((b["spaet"], b["ausfall"], b["gewertet"]), (n, 2, 6))
+            self.assertAlmostEqual(b["problem_pct"], 100.0 * (n + 2) / 6)
 
     def test_to_epoch_winter_und_sommerzeit(self):
         w = c.to_epoch(dict(year="2026", month="12", day="16", hour="7", minute="30"))

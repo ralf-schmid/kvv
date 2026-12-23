@@ -1,11 +1,13 @@
 import json
 import os
+import re
 import sys
 import unittest
 
 GRAFANA = os.path.join(os.path.dirname(__file__), "..", "grafana")
 sys.path.insert(0, GRAFANA)
 import build_dashboard  # noqa: E402
+import report as rep  # noqa: E402
 
 
 class Grafana(unittest.TestCase):
@@ -33,7 +35,11 @@ class Grafana(unittest.TestCase):
         t = p["transformations"][0]
         self.assertEqual(t["id"], "organize")
         self.assertEqual(sorted(t["options"]["indexByName"], key=t["options"]["indexByName"].get),
-                         ["Verspätung 3–5 Min", "ab 6 Min", "Ausfall"])
+                         ["Verspätung 4–5 Min", "ab 6 Min", "Ausfall"])
+
+    def test_schwelle_wie_im_bericht(self):
+        text = json.dumps(self.d, ensure_ascii=False)
+        self.assertEqual(set(re.findall(r"≥(\d+) Min", text)), {str(rep.SCHWELLE)})
 
     def test_stundenachse_zeigt_alle_stunden(self):
         # Stunden ohne gewertete Fahrten sind eine Luecke auf der Achse, kein weggelassener Platz und keine 0 %

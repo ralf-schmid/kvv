@@ -55,5 +55,10 @@ class ParseLive(unittest.TestCase):
         self.assertEqual(len(o), 1)
 
 
+class Linie(unittest.TestCase):
+    def test_re45_ist_rb45(self):
+        self.assertEqual([c.linie(x) for x in ("RE 45", "RE45", "RB45", "S4", "RE 4", None)], ["RB45", "RB45", "RB45", "S4", "RE4", ""])
+
+
 if __name__ == "__main__":
     unittest.main()
