@@ -49,13 +49,14 @@ test("Darstellung: alle Diagramme sichtbar, kein Querscrollen, Farbschema greift
     const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return lum(c); } return 1; };
     const contrast = (e, prop) => { const a = lum(getComputedStyle(e)[prop]), b = bg(e.closest("svg")?.parentElement || e); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
     return {
-      page: bg(document.querySelector("main")), over: document.documentElement.scrollWidth - innerWidth,
+      page: bg(document.querySelector("main")), width: document.documentElement.scrollWidth,
       charts: ids.map(id => { const r = document.querySelector(`#${id} svg`)?.getBoundingClientRect(); return { id, w: r?.width || 0, h: r?.height || 0, l: r?.left, r: r?.right }; }),
       worst: Math.min(...[...document.querySelectorAll("svg text.tick, svg text.lbl")].map(e => contrast(e, "fill")), ...[...document.querySelectorAll("main p, main td, main dt, main dd")].filter(e => e.offsetParent).map(e => contrast(e, "color"))),
     };
   }, CHARTS);
   const a = await look();
-  expect(a.over, "Seite scrollt seitlich").toBeLessThanOrEqual(0);
+  // gegen die Geraetebreite, nicht innerWidth: am Handy waechst innerWidth mit dem Ueberlauf mit
+  expect(a.width, "Seite scrollt seitlich").toBeLessThanOrEqual(info.project.use.viewport.width);
   for (const c of a.charts) {
     expect(c.w, `${c.id} Breite`).toBeGreaterThan(200);
     expect(c.h, `${c.id} Höhe`).toBeGreaterThan(60);
@@ -78,6 +79,12 @@ test("Darstellung: alle Diagramme sichtbar, kein Querscrollen, Farbschema greift
   await page.click(`[data-theme-set=${colorScheme === "dark" ? "light" : "dark"}]`);  // Schalter schlaegt System
   const b = await look();
   colorScheme === "dark" ? expect(b.page).toBeGreaterThan(.8) : expect(b.page).toBeLessThan(.1);
+});
+
+test("Breite Ersatzschrift (Geräte ohne DIN) sprengt die Seite nicht", async ({ page }, info) => {
+  await open(page);
+  await page.addStyleTag({ content: "*{font-family:Verdana,'DejaVu Sans',sans-serif!important}" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(info.project.use.viewport.width);
 });
 
 test("Schwelle: 4 Min voreingestellt, 3 und 6 rechnen wie der Bericht", async ({ page }) => {

@@ -15,6 +15,7 @@ PAGE = open(os.path.join(HERE, "..", "web", "dashboard.html"), encoding="utf-8")
 MUTANTS = [  # (Name, Projekt, Test, alt, neu)
     ("Dunkelmodus fehlt", "desktop-dark", "Darstellung", "@media (prefers-color-scheme: dark){", "@media (prefers-color-scheme: none){"),
     ("Diagramm ragt am Handy hinaus", "mobile-light", "Darstellung", ".chart{width:100%;", ".chart{width:460px;"),
+    ("Ueberschrift zu breit ohne DIN", "mobile-light", "Ersatzschrift", "clamp(48px,16.8vw,120px)", "clamp(64px,21vw,120px)"),
     ("Wochentage ohne Beschriftung", "desktop-light", "Achsen", "rows, \"wd\", k => WD[k])", "rows, \"wd\", k => \"\")"),
     ("y-Achse ohne Zahlen", "desktop-light", "Achsen", "    t.textContent = (Number.isInteger(v)", "    if (0) t.textContent = (Number.isInteger(v)"),
     ("leere Stunden zusammengeschoben", "desktop-light", "Stunden ohne", "(_, i) => ({k: k0 + i, a: agg(g.get(k0 + i) || [])}))",
