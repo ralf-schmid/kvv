@@ -46,7 +46,7 @@ Findet der Bericht eine Soll-Fahrt nicht unter ihrer Zugnummer in der Echtzeit, 
 | `Linie` | Linie im Betreff/Text, Meldung höchstens 30 Std. gültig und ohne eigene Zugliste (Störung des Tages, keine Bauphase) |
 | `keine` | keine passende Meldung, obwohl die Seite in der Stunde um die Abfahrt abgerufen wurde |
 | `keine Daten` | Seite nicht abgerufen (z. B. vor Beginn der Archivierung): Meldungslage unbekannt |
-| `DB` | RB/RE 45, Betreiber DB: kein Abgleich mit AVG-Meldungen. Grund im Wortlaut aus der KVV-Fahrplanauskunft (`servingLine.hints`), z. B. „Kurzfristiger Personalausfall“ |
+| `DB` | RB 45 (in der Auskunft teils noch RE 45), Betreiber DB: kein Abgleich mit AVG-Meldungen. Grund im Wortlaut aus der KVV-Fahrplanauskunft (`servingLine.hints`), z. B. „Kurzfristiger Personalausfall“ |
 
 Nennt die KVV-Auskunft auch zu einem S4-Ausfall einen Grund, steht er im Wortlaut als „KVV: …“ dahinter (`avg.grund`, CSV-Spalte `KVV_Grund`). Bei verschwundenen Zügen ist es der letzte Hinweis vor dem Verschwinden, kein Beleg für die Ausfallursache.
 
@@ -93,11 +93,12 @@ sudo docker compose logs publish --tail 5           # "hochgeladen: data.json �
 
 `docker compose up -d` startet zusätzlich `bahn-web` auf Port 8080 (nur im Heimnetz, ohne Login, nur lesend). Ist 8080 belegt: `echo WEB_PORT_HOST=8091 > .env` im Projektordner, dann `docker compose up -d` (die `.env` ist nicht versioniert). Sie zeigt:
 
-- Problemquote mit Anteilsbalken (unter 3 Min, 3–5 Min, ab 6 Min, Ausfall) und Kennzahlen mit 95-%-Konfidenzintervall (Wilson, ab 5 Messtagen dazu ein vorsichtigeres „nach Tagen“), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
+- Problemquote mit Anteilsbalken (unter 4 Min, 4–5 Min, ab 6 Min, Ausfall; Schwelle auf 3, 4 oder 6 Min umschaltbar) und Kennzahlen mit 95-%-Konfidenzintervall (Wilson, ab 5 Messtagen dazu ein vorsichtigeres „nach Tagen“), Filter nach Zeitraum, Richtung, Linie, Schultag/Wochenende, Tageszeit
 - Bildfahrplan: jede einzelne Fahrt der letzten 7 Tage der Auswahl nach Uhrzeit und Richtung
-- Probleme je Tag (gestapelt: 3–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Problemquote je Abfahrtsstunde und je Wochentag, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
+- Probleme je Tag (gestapelt: 4–5 Min, ab 6 Min, Ausfall), Wochentrend mit KI-Band, Problemquote je Abfahrtsstunde und je Wochentag, Heatmap Wochentag × Stunde, Verteilung der Verspätungen, Vorlauf von Ausfallmeldungen
 - Ausfälle gegen Verkehrsmeldungen der AVG: Anteil mit Meldung, Ursache laut AVG, Ausfälle ohne Meldung, Liste der Meldungen zu den eigenen Linien
 - Datenqualität je Tag (Messabdeckung, Soll-Fahrplan vorhanden, vorläufig/endgültig), Hinweise des Betreibers
+- Aufbau: Kennzahlen und Verlauf offen, alles Weitere in Klappbereichen, deren Zeile schon das Ergebnis nennt; Links wie `#claims` öffnen ihren Bereich
 - Liste aller Fahrten mit Prognoseverlauf T‑30…T‑2 und zugeordneter AVG-Meldung, sortier- und filterbar, CSV-Download der Auswahl
 
 **Öffentliche Fassung** (`publish.py`, Container `bahn-publish`): lädt alle 5 Min per FTPS zwei Dateien hoch, `index.html` (das Dashboard, lädt die Daten nach) und `data.json` (derselbe Datensatz wie `/api/data`, ab Messbeginn, nur Fahrten bis 5 Min vor jetzt). Ziel ist ein Ordner, den der Webserver unter `/kvv/` ausliefert. Jede Datei geht erst als `*.tmp` hoch und wird dann umbenannt. Zugang in der `.env` (`KVV_FTP_USER=…`, `KVV_FTP_PASS='…'`, Passwort in einfachen Anführungszeichen, falls es `$` enthält); ohne Zugang bleibt der Dienst untätig. Gab es seit 30 Min keinen erfolgreichen Abruf, lädt der Dienst nichts hoch: Die Seite altert dann sichtbar, und ein Alarm auf das `Last-Modified` von `data.json` meldet den Ausfall der ganzen Kette. Einmal von Hand: `docker compose run --rm publish python publish.py --once`, nur lokal ansehen: `… python publish.py --out /data/public`.

@@ -10,7 +10,7 @@ Tagesquoten. Gegenprobe mit synthetischen Daten: Grafana und `report.agg_row` li
 
 | Bereich | Panels |
 |---|---|
-| Pünktlichkeit (Filter Richtung) | Ausfall oder ≥3 Min, Ausfallquote, ≥3 Min, Ø Verspätung, gewertete Fahrten, Abdeckung · Probleme je Tag (gestapelt) · Wochentrend mit Wilson-KI · je Abfahrtsstunde · je Wochentag · Ausfälle nach Ursache laut AVG |
+| Pünktlichkeit (Filter Richtung) | Ausfall oder ≥4 Min, Ausfallquote, ≥4 Min, Ø Verspätung, gewertete Fahrten, Abdeckung · Probleme je Tag (gestapelt) · Wochentrend mit Wilson-KI · je Abfahrtsstunde · je Wochentag · Ausfälle nach Ursache laut AVG |
 | Messung | Abdeckung und Erfolgsquote der KVV- und AVG-Abrufe je Tag · Summen (Soll, gewertet, unklar, Ausfälle, gemeldet) |
 | Öffentliche Seite | Aufrufe, Besucher, Datenabrufe, Rückmeldungen, Abgewehrt, Bots · Aufrufe/Besucher je Tag · Aufrufe je Tageszeit · Geräte · Herkunft (Top 10) · Rückmeldungen je Art |
 

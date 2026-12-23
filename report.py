@@ -21,7 +21,8 @@ from email.message import EmailMessage
 import common as c
 import ticker
 
-CLASSIFY_VERSION = 5   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (5: KVV-Hinweis auch bei der S4)
+CLASSIFY_VERSION = 6   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (6: RE 45 zaehlt zur Linie RB45)
+SCHWELLE = 4           # ab so vielen Minuten gilt eine Fahrt als verspaetet (Standard; die Weboberflaeche bietet auch 3 und 6)
 MARGIN_SEC = 3 * 3600  # Polls vor/nach dem Zeitraum fuer die Lueckenpruefung an den Raendern
 Z95 = 1.959964         # 95-%-Konfidenzniveau
 MIN_TAGE = 5           # darunter laesst sich die Streuung zwischen den Tagen nicht sinnvoll schaetzen
@@ -179,7 +180,8 @@ def classify(trip, obs, gaps):
     return r
 
 
-def agg_row(rows):
+def agg_row(rows, ab=SCHWELLE):
+    """Kennzahlen einer Auswahl; verspaetet = ab `ab` Minuten (Spiegel: agg in dashboard.html)."""
     n = len(rows)
     driven = [x for x in rows if x["state"] == "gefahren"]
     canc = [x for x in rows if x["state"] in CANC]
@@ -187,24 +189,24 @@ def agg_row(rows):
     reported = sum(1 for x in canc if x["state"] == "Ausfall (gemeldet)")
     base = n - len(unclear)
     d = [x["final_delay"] for x in driven if x["final_delay"] is not None]
-    late3 = sum(1 for v in d if v >= 3)
+    late = sum(1 for v in d if v >= ab)
     late6 = sum(1 for v in d if v >= 6)
     pct = lambda a, b: (100.0 * a / b) if b else None
-    tage = defaultdict(lambda: [0, 0, 0, 0, 0])  # je Tag: gewertet, gefahren, Ausfall, >=3, >=6
+    tage = defaultdict(lambda: [0, 0, 0, 0, 0])  # je Tag: gewertet, gefahren, Ausfall, verspaetet, >=6
     for x in driven + canc:
         v = x["final_delay"] if x["state"] == "gefahren" else None
-        for i, hit in enumerate((True, x["state"] == "gefahren", x["state"] in CANC, v is not None and v >= 3, v is not None and v >= 6)):
+        for i, hit in enumerate((True, x["state"] == "gefahren", x["state"] in CANC, v is not None and v >= ab, v is not None and v >= 6)):
             tage[x.get("day")][i] += hit
     ci_tage = lambda k, n: wilson_tage([(k(t), t[n]) for t in tage.values()])
     return dict(
         n=n, gewertet=base, gefahren=len(driven), ausfall=len(canc), ausfall_gemeldet=reported,
         unklar=len(unclear),
         ausfall_pct=pct(len(canc), base), ausfall_ci=wilson(len(canc), base),
-        ab3=late3, ab3_pct=pct(late3, len(driven)), ab3_ci=wilson(late3, len(driven)),
+        spaet=late, spaet_pct=pct(late, len(driven)), spaet_ci=wilson(late, len(driven)),
         ab6=late6, ab6_pct=pct(late6, len(driven)), ab6_ci=wilson(late6, len(driven)),
         avg=(statistics.mean(d) if d else None), p90=percentile(d, 0.9), max=(max(d) if d else None),
-        problem_pct=pct(len(canc) + late3, base), problem_ci=wilson(len(canc) + late3, base),
-        ausfall_ci_tage=ci_tage(lambda t: t[2], 0), ab3_ci_tage=ci_tage(lambda t: t[3], 1),
+        problem_pct=pct(len(canc) + late, base), problem_ci=wilson(len(canc) + late, base),
+        ausfall_ci_tage=ci_tage(lambda t: t[2], 0), spaet_ci_tage=ci_tage(lambda t: t[3], 1),
         ab6_ci_tage=ci_tage(lambda t: t[4], 1), problem_ci_tage=ci_tage(lambda t: t[2] + t[3], 0),
     )
 
@@ -261,13 +263,13 @@ def tbl(headers, rows, cls=""):
 
 
 def agg_table(groups, label_name):
-    hdr = [label_name, "Fahrten", "gewertet", "Ausfall", "davon gemeldet", "Ausfall %", "95-%-KI", "≥3 Min", "≥3 Min %",
+    hdr = [label_name, "Fahrten", "gewertet", "Ausfall", "davon gemeldet", "Ausfall %", "95-%-KI", f"≥{SCHWELLE} Min", f"≥{SCHWELLE} Min %",
            "95-%-KI", "≥6 Min", "≥6 Min %", "Ø Verspät. (Min)", "P90", "Max", "unklar"]
     rows = []
     for k, rr in groups:
         a = agg_row(rr)
         rows.append([k, a["n"], a["gewertet"], a["ausfall"], a["ausfall_gemeldet"], fmt(a["ausfall_pct"], 1, " %"), fmt_ci(a["ausfall_ci"]),
-                     a["ab3"], fmt(a["ab3_pct"], 1, " %"), fmt_ci(a["ab3_ci"]), a["ab6"], fmt(a["ab6_pct"], 1, " %"), fmt(a["avg"]),
+                     a["spaet"], fmt(a["spaet_pct"], 1, " %"), fmt_ci(a["spaet_ci"]), a["ab6"], fmt(a["ab6_pct"], 1, " %"), fmt(a["avg"]),
                      fmt(a["p90"], 0), fmt(a["max"], 0), a["unklar"]])
     return tbl(hdr, rows)
 
@@ -351,7 +353,7 @@ def build(con, d0, d1, school_only=False, now=None):
         r["school"] = is_school_day(day, ferien)
         r["window"] = window_of(r["soll"])
         r["richtung"] = c.richtung_label(r["dirc"])
-        r["linie"] = (r["line"] or "").replace(" ", "")
+        r["linie"] = c.linie(r["line"])
     ticker.annotate(con, res, t0, t1)
     if school_only:
         res = [r for r in res if r["school"]]
@@ -407,11 +409,13 @@ def write_outputs(data, d0, d1, outdir):
         f"<div class='kpi'><div class='v'>{v}</div><div class='l'>{l}</div><div class='ci'>{ci}</div></div>" for v, l, ci in [
             (overall["n"], "Soll-Fahrten (Schiene)", ""),
             (fmt(overall["ausfall_pct"], 1, " %"), "Ausfallquote", kis("ausfall")),
-            (fmt(overall["ab3_pct"], 1, " %"), "gefahren mit ≥3 Min Verspätung", kis("ab3")),
+            (fmt(overall["spaet_pct"], 1, " %"), f"gefahren mit ≥{SCHWELLE} Min Verspätung", kis("spaet")),
             (fmt(overall["ab6_pct"], 1, " %"), "gefahren mit ≥6 Min Verspätung", kis("ab6")),
-            (fmt(overall["problem_pct"], 1, " %"), "Ausfall oder ≥3 Min", kis("problem")),
+            (fmt(overall["problem_pct"], 1, " %"), f"Ausfall oder ≥{SCHWELLE} Min", kis("problem")),
             (fmt(data["coverage"], 1, " %"), "Messabdeckung", "")]) + "</div>")
     parts.append("<h2>1. Gesamt</h2>" + agg_table([("Alle Tage", res), ("Nur Schultage (Mo–Fr, ohne Ferien)", school_rows)], "Auswahl"))
+    parts.append("<p>Ausfall oder Verspätung je nach Maßstab: " + ", ".join(
+        f"ab {m} Min {fmt(agg_row(res, m)['problem_pct'], 1, ' %')}" for m in (3, 4, 6)) + " der gewerteten Fahrten.</p>")
     parts.append("<h2>2. Nach Linie und Richtung</h2>" + agg_table(groups_by(lambda r: f"{r['linie']} · {r['richtung']}"), "Linie · Richtung"))
     parts.append("<h2>3. Nach Tageszeit (nur Schultage)</h2>" + agg_table(
         groups_by(lambda r: f"{r['window']} · {r['richtung']}", school_rows), "Zeitfenster · Richtung"))
@@ -463,7 +467,7 @@ def write_outputs(data, d0, d1, outdir):
     if av["ursachen"]:
         parts.append(tbl(["Ursache laut AVG", "Ausfälle"], [[k, v] for k, v in av["ursachen"].items()]))
     if av["db"]:
-        parts.append(f"<p><b>Züge der DB (RB/RE 45): {av['db']} Ausfälle.</b> Sie werden nicht mit den Meldungen der AVG abgeglichen. "
+        parts.append(f"<p><b>Züge der DB (RB 45): {av['db']} Ausfälle.</b> Sie werden nicht mit den Meldungen der AVG abgeglichen. "
                      "Der Grund ist der Hinweis der KVV-Fahrplanauskunft zum ausgefallenen Zug, im Wortlaut.</p>")
         parts.append(tbl(["Grund laut Fahrplanauskunft (DB-Züge)", "Ausfälle"], [[k, v] for k, v in av["db_gruende"].items()]))
     if av["gefahren_trotz"]:
@@ -511,15 +515,16 @@ def write_outputs(data, d0, d1, outdir):
     else:
         parts.append("<p>Keine Messlücken im Zeitraum.</p>")
     parts.append("<h2>Methodik und Grenzen</h2><ul>"
-                 "<li>Erfasst werden alle Schienenfahrten, die laut Fahrplan in Jöhlingen halten (S4, RB/RE 45). Busse sind nicht enthalten. Jöhlingen West liegt rund 500 m entfernt auf gerader Strecke und wird nicht separat erfasst.</li>"
+                 "<li>Erfasst werden alle Schienenfahrten, die laut Fahrplan in Jöhlingen halten (S4, RB 45). Busse sind nicht enthalten. Jöhlingen West liegt rund 500 m entfernt auf gerader Strecke und wird nicht separat erfasst.</li>"
                  "<li>Die Verspätung ist die <b>letzte Echtzeit-Prognose</b> des KVV-Systems kurz vor der Abfahrt, nicht eine gemessene Ist-Abfahrt. Abweichungen von wenigen Minuten sind möglich.</li>"
                  "<li><b>Ausfall (gemeldet)</b>: Das System kennzeichnet die Fahrt oder ihren Halt in Jöhlingen als ausgefallen (auf anderen Abschnitten kann der Zug gefahren sein). <b>verschwunden</b>: Die Fahrt war in der Echtzeitliste und verschwand mehr als 2 Minuten vor ihrer Abfahrt ohne Ausfallkennzeichnung, obwohl der Abruf in den 15 Minuten vor der prognostizierten Abfahrt lückenlos lief. <b>nie gelistet</b>: Fahrt steht im Soll-Fahrplan, war aber nie in der Echtzeitliste. Die beiden letzten Kategorien sind sehr wahrscheinlich Ausfälle, aber nicht ausdrücklich bestätigt; die Spalte „davon gemeldet“ zeigt die vom System bestätigten Ausfälle getrennt.</li>"
                  "<li>Maßgeblich ist der letzte Stand vor der Abfahrt: Nimmt das System eine Ausfallmeldung zurück und die Fahrt findet statt, zählt sie als gefahren. Der Meldevorlauf eines Ausfalls zählt ab der Meldung, die bis zur Abfahrt bestehen blieb.</li>"
                  "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Ab 5 Messtagen steht deshalb bei den Kennzahlen oben ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen (Design-Effekt, t-Verteilung) und ist nie schmaler als das erste. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
                  "<li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Minuten archiviert und den Fahrten über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Die Meldung ändert nie die Einstufung einer Fahrt. Die <b>Ursache</b> ist die Angabe der AVG, per Stichwort in Gruppen eingeteilt; der Originaltext liegt vor. Eine Meldung zu einer Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Der Vorlauf zählt ab dem ersten Abruf, der die Meldung enthielt (bis zu 15 Min später als veröffentlicht); „≥“ heißt, die Meldung bestand schon vor Beginn der Archivierung.</li>"
-                 "<li><b>Züge der DB</b> (RB/RE 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis, den die KVV-Fahrplanauskunft zum ausgefallenen Zug nennt, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>"
+                 "<li><b>Züge der DB</b> (RB 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis, den die KVV-Fahrplanauskunft zum ausgefallenen Zug nennt, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>"
                  "<li><b>Hinweis des KVV bei der S4:</b> Nennt die Fahrplanauskunft zu einem ausgefallenen Zug selbst einen Grund, steht er im Wortlaut als „KVV: …“ neben der Meldung der AVG. Bei verschwundenen Zügen ist es der letzte Hinweis vor dem Verschwinden: Er beschreibt die Störung davor und belegt nicht die Ursache des Ausfalls. Beide Angaben können sich widersprechen, vor allem wenn die AVG-Meldung nur über die Linie zugeordnet ist.</li>"
-                 "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
+                 "<li>Als <b>verspätet</b> zählt eine Fahrt ab 4 Min, pünktlich ist sie also bis 3:59 Min. So messen laut NVBW-Qualitätsbericht (2. Halbjahr 2024) die meisten Verkehrsverträge im Nahverkehr Baden-Württembergs. Für die Linien in Jöhlingen nennt der Bericht den Wert nicht ausdrücklich, und er misst die Ankunft, hier zählt die prognostizierte Abfahrt. Die Deutsche Bahn wertet erst ab 6 Min als verspätet. Berichte vor dem 23.12.2026 rechneten mit 3 Min. Die Prognose liegt minutengenau vor.</li>"
+                 "<li><b>RB45:</b> Der frühere RE 45 heißt seit dem Fahrplanwechsel am 13.12.2026 RB 45. Die Fahrplanauskunft führt einzelne Züge weiter als „RE 45“; hier zählen beide als RB45. In den Rohdaten steht der Name unverändert.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
     if data["statuses"]:
         parts.append("<p class='small'>Beobachtete Status-Werte: " + ", ".join(f"{html.escape(str(s))} ({n})" for s, n, _ in data["statuses"]) + "</p>")

@@ -46,6 +46,8 @@ def main():
         (H(8, 28), "15811", "R", "never", ),         # nie gelistet (nur Soll)
         (H(8, 46), "85421", "R", "gap"),             # Abfahrt in Messluecke -> unklar
         (H(9, 10), "85512", "H", "delay5"),
+        (H(9, 30), "85522", "H", "delay3"),          # knapp unter der Schwelle: puenktlich
+        (H(9, 50), "85524", "H", "delay4"),          # genau an der Schwelle: verspaetet
         (H(9, 40), "85514", "H", "flap"),            # Ausfall T-40..T-30 gemeldet, dann zurueckgenommen
         (H(10, 10), "85516", "H", "nokey"),          # Soll-Abfrage ohne Zugnummer -> Fallback-Zuordnung
         (H(10, 20), "85518", "R", "delay_gap"),      # +20 Min, Luecke nach Soll vor Prognose -> unklar
@@ -70,7 +72,7 @@ def main():
         deps = []
         for soll, tn, dirc, sc in trips:
             mins_to = (soll - t).total_seconds() / 60
-            late = {"late_grow": 8, "delay5": 5, "vanish": 2, "delay_gap": 20}.get(sc, 0)
+            late = {"late_grow": 8, "delay3": 3, "delay4": 4, "delay5": 5, "vanish": 2, "delay_gap": 20}.get(sc, 0)
             if mins_to > 150 or mins_to < -late:  # EFA listet bis zur (prognostizierten) Abfahrt
                 continue
             if sc == "ontime":
@@ -86,8 +88,8 @@ def main():
             elif sc == "vanish":
                 if mins_to > 6:
                     deps.append(item(soll, soll + dt.timedelta(minutes=2), "S4", tn, dirc, delay=2))
-            elif sc == "delay5":
-                deps.append(item(soll, soll + dt.timedelta(minutes=5), "S4", tn, dirc, delay=5))
+            elif sc in ("delay3", "delay4", "delay5"):
+                deps.append(item(soll, soll + dt.timedelta(minutes=late), "S4", tn, dirc, delay=late))
             elif sc == "flap":
                 if 30 < mins_to <= 40:
                     deps.append(item(soll, None, "S4", tn, dirc, status="TRIP_CANCELLED", delay=-9999))
@@ -117,7 +119,7 @@ def main():
     assert data["no_soll_days"] == [day + dt.timedelta(days=1)], data["no_soll_days"]
     assert data["merged"] == 1, data["merged"]
     expect = {"85404": "gefahren", "85490": "gefahren", "85473": "Ausfall (gemeldet)", "85408": "verschwunden",
-              "85410": "gefahren", "15811": "nie gelistet", "85421": "unklar (Messluecke)", "85512": "gefahren",
+              "85410": "gefahren", "15811": "nie gelistet", "85421": "unklar (Messluecke)", "85512": "gefahren", "85522": "gefahren", "85524": "gefahren",
               "85514": "gefahren", "85516": "gefahren", "85518": "unklar (Messluecke)",
               "85457": "Ausfall (gemeldet)", "85520": "ohne Echtzeit"}
     got = {r["train_num"]: r for r in data["res"]}
@@ -132,6 +134,7 @@ def main():
     assert got["85473"]["cancel_lead_min"] in (4.0, 5.0)  # erster Ausfall-Poll bei T-4 Min
     assert got["85514"]["final_delay"] == 1 and "zwischenzeitlich" in got["85514"]["note"]
     h, cs, overall = rep.write_outputs(data, day, day + dt.timedelta(days=2), os.path.join(c.DATA_DIR, "reports"))
+    assert (overall["spaet"], overall["ab6"]) == (3, 1), overall  # +4, +5, +8 verspaetet, +3 nicht
     print("Bericht:", h, "\nCSV:", cs, "\nGesamt:", overall)
     sys.exit(1 if bad else 0)
 

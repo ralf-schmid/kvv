@@ -60,11 +60,11 @@ def claims(trips):
                      and t["soll"] <= u["soll"] < dep(nxt) for u in same)
         s = dt.datetime.fromtimestamp(t["soll"], c.TZ)
         out.append(dict(
-            day=t["day"], t=s.strftime("%H:%M"), wd=s.weekday(), line=(t["line"] or "").replace(" ", ""),
+            day=t["day"], t=s.strftime("%H:%M"), wd=s.weekday(), line=c.linie(t["line"]),
             dirc=t["dirc"] or "", ziel=t["direction"] or "", zug=t["train_num"] or "", state=t["state"],
             delay=t["final_delay"], avg=t["avg"], wait=wait, unsure=unsure,
             next=dict(t=dt.datetime.fromtimestamp(dep(nxt), c.TZ).strftime("%H:%M"),
-                      line=(nxt["line"] or "").replace(" ", ""), ziel=nxt["direction"] or ""),
+                      line=c.linie(nxt["line"]), ziel=nxt["direction"] or ""),
             frist=two_months_later(s.date()).isoformat()))
     return out
 
@@ -90,7 +90,7 @@ def payload(con, d0, d1, now=None):
         s = dt.datetime.fromtimestamp(t["soll"], c.TZ)
         out.append(dict(
             day=t["day"], t=s.strftime("%H:%M"), wd=s.weekday(), h=s.hour, win=rep.window_of(t["soll"]),
-            line=(t["line"] or "").replace(" ", ""), dirc=t["dirc"] or "", ziel=t["direction"] or "",
+            line=c.linie(t["line"]), dirc=t["dirc"] or "", ziel=t["direction"] or "",
             zug=t["train_num"] or "", state=t["state"], delay=t["final_delay"], lead=t["cancel_lead_min"],
             esc=[t["esc"].get(o) for o in rep.OFFSETS], school=school.get(t["day"], False), note=t["note"] or "",
             avg=t["avg"]))

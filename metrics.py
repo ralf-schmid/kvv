@@ -7,7 +7,7 @@ Drei Quellen, ein Bucket (INFLUX_BUCKET, Standard "kvv"):
   3. Feedback aus den Tageszaehlern von feedback.py (GET /api/stats mit Token)
 
 Measurements (Zeitstempel = Tagesbeginn bzw. Stunde, Europe/Berlin):
-  kvv_tag       tag richtung=alle|H|R     Zaehler + Quoten je Tag (gewertet, ausfall, ab3, ab6, problem, ...)
+  kvv_tag       tag richtung=alle|H|R     Zaehler + Quoten je Tag (gewertet, ausfall, spaet, ab6, problem, ...)
   kvv_stunde    tag richtung              gewertet/problem je Abfahrtsstunde (fuer Wochentag x Stunde)
   kvv_ursache   tag ursache               gemessene Ausfaelle nach Ursache laut AVG-Meldung
   kvv_betrieb                             Abrufe, erfolgreiche Abrufe, Abdeckung, AVG-Abrufe
@@ -131,9 +131,9 @@ def tag_fields(rows):
     ci = lambda k: a[k] or (None, None)
     return dict(
         soll=a["n"], gewertet=a["gewertet"], unklar=a["unklar"], gefahren=a["gefahren"],
-        ausfall=a["ausfall"], ausfall_gemeldet=a["ausfall_gemeldet"], ab3=a["ab3"], ab6=a["ab6"],
-        problem=a["ausfall"] + a["ab3"], verspaetung_summe=_round(sum(d)), verspaetung_n=len(d),
-        ausfall_pct=_round(a["ausfall_pct"]), ab3_pct=_round(a["ab3_pct"]), ab6_pct=_round(a["ab6_pct"]),
+        ausfall=a["ausfall"], ausfall_gemeldet=a["ausfall_gemeldet"], spaet=a["spaet"], ab6=a["ab6"],
+        problem=a["ausfall"] + a["spaet"], verspaetung_summe=_round(sum(d)), verspaetung_n=len(d),
+        ausfall_pct=_round(a["ausfall_pct"]), spaet_pct=_round(a["spaet_pct"]), ab6_pct=_round(a["ab6_pct"]),
         problem_pct=_round(a["problem_pct"]),
         problem_ci_lo=_round(ci("problem_ci")[0]), problem_ci_hi=_round(ci("problem_ci")[1]),
         ausfall_ci_lo=_round(ci("ausfall_ci")[0]), ausfall_ci_hi=_round(ci("ausfall_ci")[1]),
@@ -173,7 +173,7 @@ def content_lines(con, d0, d1, now=None):
             for h, hr in sorted(hours.items()):
                 a = rep.agg_row(hr)
                 out.append(line("kvv_stunde", {"richtung": richtung},
-                                dict(gewertet=a["gewertet"], problem=a["ausfall"] + a["ab3"], ausfall=a["ausfall"],
+                                dict(gewertet=a["gewertet"], problem=a["ausfall"] + a["spaet"], ausfall=a["ausfall"],
                                      wochentag=dt.date.fromisoformat(day).weekday(), stunde=h, schultag=bool(school)),
                                 ts + h * 3600))
         av = rep.avg_row(rows)
