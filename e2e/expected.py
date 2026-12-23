@@ -105,6 +105,8 @@ if __name__ == "__main__":
     d0, w0 = TODAY - dt.timedelta(days=3), TODAY - dt.timedelta(days=6)
     week = rows_from(sys.argv[1], w0, TODAY)
     rows, a = [r for r in week if r["day"] >= d0.isoformat()], rep.agg_row(week)
+    ci = a["problem_ci_tage"]
+    ontime = ci and (100 - ci[1], 100 - ci[0])  # die Seite nennt oben den puenktlichen Anteil
     print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows),
-                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), label=sorted({rep.avg_label(r["avg"]) for r in week if r["state"] in rep.CANC}), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall")]), gap=find_gap(rows),
+                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), label=sorted({rep.avg_label(r["avg"]) for r in week if r["state"] in rep.CANC}), ci=[rep.fmt_ci(ontime), rep.fmt_ci(a["ausfall_ci_tage"])]), gap=find_gap(rows),
                           dayH=collections.Counter(r["day"] for r in rows if r["dirc"] == "H"))))

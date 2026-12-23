@@ -6,6 +6,7 @@ const CHARTS = ["chDaily", "chWeek", "chHour", "chWd", "chHeat", "chHist", "chLe
 const GROWING = ["chDaily", "chHour", "chWd", "chHist", "chLead"];  // Balken; chWeek und chHeat sind bewusst ohne Animation
 const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const pct = v => v == null ? "–" : v.toFixed(1).replace(".", ",") + " %";
+const ontime = problem => pct(100 - Number(problem.toFixed(1)));  // Gegenwert, damit beide Zahlen zusammen 100 ergeben
 
 let SOLL;
 const soll = () => SOLL ??= JSON.parse(execFileSync("python3", [path.join(__dirname, "expected.py"), process.env.SOURCE], { encoding: "utf8" }));
@@ -94,12 +95,120 @@ test("Schwelle: 4 Min voreingestellt, 3 und 6 rechnen wie der Bericht", async ({
   await expect(page.locator("[data-limit][aria-pressed=true]")).toHaveText("ab 4 Min");
   for (const m of [4, 3, 6]) {
     await page.click(`[data-limit="${m}"]`);
-    await expect(page.locator("#kpis .big")).toHaveText(pct(s.limits[m]));
-    await expect(page.locator("#kpis .say")).toContainText(`mindestens ${m} Minuten`);
+    await expect(page.locator("#kpis .big")).toHaveText(ontime(s.limits[m]));
+    await expect(page.locator("#kpis .say")).toContainText(`weniger als ${m} Minuten zu spät. Die übrigen ${pct(s.limits[m])}`);
     await expect(page.locator("#lgPlan")).toContainText(`unter ${m} Min`);
     await expect(page.locator("#tbDaily thead th")).toHaveCount(m < 6 ? 11 : 10);
     await expect(page.locator("#kpis .parts > div")).toHaveCount(m < 6 ? 4 : 3);
   }
+});
+
+/* Feste Fahrten statt der Messung: Sonderfaelle, die sonst nicht jeden Tag vorkommen */
+async function openFixed(page) {
+  test.skip(!!process.env.BASE_URL, "nur lokal: die Daten sind nachgestellt");
+  const day = "2026-12-16", avg = { level: "keine" };
+  const trip = (t, o) => ({ day, t, wd: 2, h: +t.slice(0, 2), win: "Rest", line: "S4", dirc: "H", ziel: "Achern", zug: "1", state: "gefahren", delay: 0, lead: null, esc: [null, null, null, null, null], school: true, note: "", avg, ...o });
+  const trips = [
+    trip("07:05", { delay: 5, esc: [0, 1, 2, 4, 5], dirc: "R", ziel: "Eppingen", zug: "85551" }),
+    trip("08:10", { state: "Ausfall (gemeldet)", delay: null, lead: 12.5, esc: [0, 0, "X", "X", "X"], zug: "85414",
+      avg: { level: "Zug", id: 7, cause: "Personal (AVG)", lead_min: 180, lead_ge: true, subject: "S4", grund: "Signal; Weiche" } }),
+    trip("09:31", { line: "RB45", state: "ohne Echtzeit", delay: null, note: "Prognose = Soll, keine Echtzeitdaten", zug: "15822", avg: { level: "DB", grund: null } }),
+    trip("10:46", { delay: 3, zug: "85429" }),
+    trip("23:58", { delay: 7, zug: "85476", school: false }),
+  ];
+  await page.route("**/api/data*", r => r.fulfill({ json: { meta: { stop_id: "1", von: day, bis: "2026-12-17", offsets: [30, 15, 10, 5, 2], stand: "17.12.2026 00:00", version: 6 },
+    days: [{ day, n: 5, coverage: 100, has_soll: 1, final: 1, school: true, wd: 2 }], trips, notices: [], avg_notices: [], claims: [], ticker: { n: 1, ok: 1 } } }));
+  await openAll(page);
+  await page.selectOption("#fState", "");
+}
+
+test("CSV-Export: Spalten und Werte bleiben, wie sie sind", async ({ page }) => {
+  await openFixed(page);
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click("#btnCsv")]);
+  expect(require("fs").readFileSync(await d.path(), "utf8")).toBe("\ufeff" + [
+    "Datum;Wochentag;Soll;Linie;Zugnr;Richtung;Ziel;Ergebnis;Verspaetung_Min;Ausfall_Vorlauf_Min;Prognose_T-30;Prognose_T-15;Prognose_T-10;Prognose_T-5;Prognose_T-2;Schultag;Hinweis;AVG_Meldung_ID;AVG_Bezug;AVG_Ursache;AVG_Vorlauf_Min;KVV_Grund",
+    "2026-12-16;Mi;07:05;S4;85551;Richtung Bretten/Heilbronn;Eppingen;gefahren;5;;0;1;2;4;5;ja;;;keine;;;",
+    '2026-12-16;Mi;08:10;S4;85414;Richtung Karlsruhe;Achern;Ausfall (gemeldet);;12,5;0;0;X;X;X;ja;;7;Zug;Personal (AVG);≥180;"Signal; Weiche"',
+    "2026-12-16;Mi;09:31;RB45;15822;Richtung Karlsruhe;Achern;ohne Echtzeit;;;;;;;;ja;Prognose = Soll, keine Echtzeitdaten;;DB;;;",
+    "2026-12-16;Mi;10:46;S4;85429;Richtung Karlsruhe;Achern;gefahren;3;;;;;;;ja;;;keine;;;",
+    "2026-12-16;Mi;23:58;S4;85476;Richtung Karlsruhe;Achern;gefahren;7;;;;;;;nein;;;keine;;;",
+  ].join("\r\n"));
+});
+
+test("Fahrtenliste: Prognose neben Soll, ohne Prognose ein Strich, Ergebnis nie nur als Farbe", async ({ page }) => {
+  await openFixed(page);
+  await expect(page.locator("#tbTrips thead th")).toHaveText([/Datum/, /Soll/, /Letzte Prognose/, /Linie/, /Richtung/, /Ziel/, /Ergebnis/, /Vorlauf/, /Meldung/, /Zug/, "T-30", "T-15", "T-10", "T-5", "T-2", "Hinweis"]);
+  expect((await tableRows(page, "tbTrips")).map(r => [r[1], r[2], r[4], r[6], r[9]])).toEqual([
+    ["07:05", "07:10 (+5)", "Bretten/Heilbronn", "gefahren", "85551"],
+    ["08:10", "–", "Karlsruhe", "Ausfall (gemeldet)", "85414"],
+    ["09:31", "–", "Karlsruhe", "ohne Echtzeit", "15822"],
+    ["10:46", "10:49 (+3)", "Karlsruhe", "gefahren", "85429"],
+    ["23:58", "00:05 (+7)", "Karlsruhe", "gefahren", "85476"],
+  ]);
+  const tone = () => page.evaluate(() => [...document.querySelectorAll("#tbTrips tbody tr")].map(r => r.cells[2].className));
+  expect(await tone()).toEqual(["d3", "", "", "ok", "d6"]);
+  await page.click('[data-limit="3"]');
+  expect(await tone()).toEqual(["d3", "", "", "d3", "d6"]);
+  await page.click("[data-k='Letzte Prognose']");
+  expect((await tableRows(page, "tbTrips")).map(r => r[2])).toEqual(["10:49 (+3)", "07:10 (+5)", "00:05 (+7)", "–", "–"]);
+});
+
+test("Auswahl merken: erst mit Haken, danach wieder da, zurücksetzbar, Haken weg löscht", async ({ page, baseURL }) => {
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("kvv-auswahl")));
+  const state = () => page.evaluate(() => [fRange.value, fDir.value, fLine.value, S, keep.checked, [...document.querySelectorAll(".fold[open]")].map(f => f.parentNode.id).join()]);
+  await open(page);
+  const range0 = await page.inputValue("#fRange");
+  await page.selectOption("#fDir", "H");
+  await page.click('[data-limit="6"]');
+  expect(await saved(), "ohne Haken nichts speichern").toBeNull();
+  await page.reload();
+  await open(page);
+  expect(await state()).toEqual([range0, "", "", 4, false, "verlauf"]);
+
+  await page.check("#keep");
+  await page.selectOption("#fRange", "7");
+  await page.selectOption("#fDir", "H");
+  await page.selectOption("#fLine", "S4");
+  await page.click('[data-limit="6"]');
+  await page.locator("#verlauf summary").first().click();
+  await page.locator("#fahrten summary").first().click();
+  await expect.poll(async () => (await saved()).open).toEqual(["fahrten"]);
+  await page.goto("about:blank");
+  await open(page);
+  expect(await state()).toEqual(["7", "H", "S4", 6, true, "fahrten"]);
+  await expect(page.locator("#keepNote")).toContainText("Richtung Karlsruhe, S4, verspätet ab 6 Min");
+  expect(await page.evaluate(() => filtered().every(r => r.dirc === "H" && r.line === "S4") && filtered().length > 0)).toBe(true);
+
+  await page.goto("about:blank");
+  await page.goto(baseURL + "#methodik");
+  await expect(page.locator("#methodik h2"), "Link mit Anker öffnet trotzdem seinen Bereich").toBeInViewport();
+  await expect(page.locator("#dqNote")).toBeVisible();
+
+  await page.click("#keepReset");
+  await expect(page.locator("#keepReset")).toBeHidden();
+  expect((await state()).slice(0, 5)).toEqual([range0, "", "", 4, true]);
+
+  await page.selectOption("#fRange", "custom");
+  await expect.poll(async () => (await saved()).pick.fRange, "eigener Zeitraum wird nicht gemerkt").toBeUndefined();
+  await page.uncheck("#keep");
+  expect(await saved()).toBeNull();
+});
+
+test("Auswahl merken: kaputte oder veraltete Einträge stören die Seite nicht", async ({ page }) => {
+  await open(page);
+  const range0 = await page.inputValue("#fRange");
+  for (const v of ["{kaputt", "{}", '{"pick":{"fRange":"5","fLine":"S99","fDir":"X"},"limit":9,"open":[]}']) {
+    await page.evaluate(v => localStorage.setItem("kvv-auswahl", v), v);
+    await page.reload();
+    await open(page);
+    expect(await page.evaluate(() => [fRange.value, fDir.value, fLine.value, S]), v).toEqual([range0, "", "", 4]);
+    expect(await page.locator("#fLine option").allTextContents()).not.toContain("S99");
+  }
+});
+
+test("Klappbereiche: Pfeil steht vor dem Titel", async ({ page }) => {
+  await open(page);
+  expect(await page.evaluate(() => [...document.querySelectorAll(".fold>summary")].filter(s => s.offsetParent).every(s => s.querySelector("h2").getBoundingClientRect().left - s.getBoundingClientRect().left >= 20))).toBe(true);
 });
 
 test("Linie: RE 45 erscheint als RB45", async ({ page }) => {
@@ -246,7 +355,7 @@ test("Werte in den Diagrammen stimmen mit der Datenquelle überein", async ({ pa
   await setRange(page, von, bis);
   const near = (got, want, max, what) => expect(Math.abs(got - want), `${what}: gezeichnet ${got?.toFixed(2)}, Quelle ${want.toFixed(2)}`).toBeLessThanOrEqual(max * .006);
 
-  await expect(page.locator("#kpis .big")).toHaveText(pct(s.total.pct));
+  await expect(page.locator("#kpis .big")).toHaveText(ontime(s.total.pct));
   await page.locator("#kpis .facts").scrollIntoViewIfNeeded();
   const fact = i => page.locator("#kpis .facts dd").nth(i);
   await expect(fact(0)).toContainText(pct(s.total.canc_pct));
