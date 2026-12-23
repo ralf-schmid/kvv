@@ -106,5 +106,5 @@ if __name__ == "__main__":
     week = rows_from(sys.argv[1], w0, TODAY)
     rows, a = [r for r in week if r["day"] >= d0.isoformat()], rep.agg_row(week)
     print(json.dumps(dict(von=d0.isoformat(), bis=(TODAY - dt.timedelta(days=1)).isoformat(), sample=sample(rows),
-                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
+                          tage=dict(von=w0.isoformat(), avg=rep.avg_row(week), label=sorted({rep.avg_label(r["avg"]) for r in week if r["state"] in rep.CANC}), ci=[rep.fmt_ci(a[f"{k}_ci_tage"]) for k in ("problem", "ausfall", "ab3", "ab6")]), gap=find_gap(rows),
                           dayH=collections.Counter(r["day"] for r in rows if r["dirc"] == "H"))))

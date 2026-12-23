@@ -48,7 +48,7 @@ def body_at(ts, trips):
         if t["cancel_from"] is not None and ts >= t["soll"] - t["cancel_from"] * MIN:
             deps.append(efa(t["soll"], None, t["train"], t["dirc"], status="TRIP_CANCELLED", delay=-9999, line=t["line"], hints=t["hints"]))
         else:
-            deps.append(efa(t["soll"], dep, t["train"], t["dirc"], delay=t["delay"], line=t["line"]))
+            deps.append(efa(t["soll"], dep, t["train"], t["dirc"], delay=t["delay"], line=t["line"], hints=t["hints"]))
     deps.append(efa(ts + 9 * MIN, ts + 9 * MIN, None, "H", line="159", mot="6"))  # Bus, wird gefiltert
     return json.dumps({"departureList": deps}).encode("utf-8")
 

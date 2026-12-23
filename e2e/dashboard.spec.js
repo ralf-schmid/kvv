@@ -124,6 +124,8 @@ test("Ursachen: Züge der DB getrennt von den AVG-Meldungen, gleich wie im Beric
   for (const [grund, n] of Object.entries(a.db_gruende)) {
     await expect(page.locator("#tbDbCause tbody tr", { hasText: grund }).locator("td").last()).toHaveText(String(n));
   }
+  expect(tage.label.some(s => s.includes(" · KVV: ")), "Testdaten enthalten einen KVV-Hinweis zur S4").toBe(true);
+  expect(await page.evaluate(() => [...new Set(DATA.trips.filter(r => OUT.has(r.state)).map(r => avgLabel(r.avg)))].sort())).toEqual(tage.label);
 });
 
 test("Intervall nach Tagen: gleich wie im Bericht, erst ab 5 Messtagen", async ({ page }) => {

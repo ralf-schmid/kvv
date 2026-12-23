@@ -21,7 +21,7 @@ from email.message import EmailMessage
 import common as c
 import ticker
 
-CLASSIFY_VERSION = 4   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (4: DB-Zuege getrennt)
+CLASSIFY_VERSION = 5   # bei jeder Aenderung an classify/build erhoehen -> Gold-Layer rechnet neu (5: KVV-Hinweis auch bei der S4)
 MARGIN_SEC = 3 * 3600  # Polls vor/nach dem Zeitraum fuer die Lueckenpruefung an den Raendern
 Z95 = 1.959964         # 95-%-Konfidenzniveau
 MIN_TAGE = 5           # darunter laesst sich die Streuung zwischen den Tagen nicht sinnvoll schaetzen
@@ -167,6 +167,7 @@ def classify(trip, obs, gaps):
             r["state"] = "verschwunden" if healthy else "unklar (Messluecke)"
             r["note"] += f"zuletzt gesehen {round((dep - last['ts']) / 60, 1)} Min vor Abfahrt"
             r["last_seen_min_before"] = round((dep - last["ts"]) / 60, 1)
+            r["last_hint"] = last.get("grund") if healthy else None
     r["note"] = r["note"].rstrip("; ")
     # Prognose-Entwicklung
     for off in OFFSETS:
@@ -228,16 +229,17 @@ def avg_row(rows):
 
 def avg_label(a):
     """Kurztext einer Zuordnung fuer Tabellen (gleich im Dashboard)."""
-    if not a or a.get("level") == "keine Daten":
+    if not a:
         return "Meldungslage unbekannt"
-    if a["level"] == "keine":
-        return "keine Meldung"
     if a["level"] == "DB":
         return f"DB: {a.get('grund') or 'keine Angabe'}"
+    kvv = f" · KVV: {a['grund']}" if a.get("grund") else ""
+    if a["level"] in ("keine", "keine Daten"):
+        return ("keine Meldung" if a["level"] == "keine" else "Meldungslage unbekannt") + kvv
     lead = a["lead_min"]
     dur = lambda m: f"{round(m / 60)} Std." if m >= 120 else f"{m} Min"
     when = (f"{'≥' if a.get('lead_ge') else ''}{dur(lead)} vorher" if lead >= 0 else f"{dur(-lead)} nach Abfahrt")
-    return f"{a['cause']} · {'Zugnummer' if a['level'] == 'Zug' else 'nur Linie'} · {when}"
+    return f"{a['cause']} · {'Zugnummer' if a['level'] == 'Zug' else 'nur Linie'} · {when}{kvv}"
 
 
 def fmt(v, nd=1, suffix=""):
@@ -375,7 +377,7 @@ def write_outputs(data, d0, d1, outdir):
         w = csv.writer(f, delimiter=";")
         w.writerow(["Datum", "Wochentag", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Ergebnis",
                     "Verspaetung_Min", "Ausfall_Vorlauf_Min", "Prognose_T-30", "T-15", "T-10", "T-5", "T-2",
-                    "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "DB_Grund"])
+                    "Schultag", "Hinweis", "AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "KVV_Grund"])
         for r in res:
             w.writerow([r["day"].isoformat(), WD[r["day"].weekday()], dt.datetime.fromtimestamp(r["soll"], c.TZ).strftime("%H:%M"),
                         r["linie"], r["train_num"], r["richtung"], r["direction"], r["state"],
@@ -441,7 +443,7 @@ def write_outputs(data, d0, d1, outdir):
     bad = [r for r in res if r["state"] in ("Ausfall (gemeldet)", "verschwunden", "nie gelistet")]
     parts.append("<h2>6. Ausfälle im Detail</h2>")
     parts.append(tbl(["Datum", "Soll", "Linie", "Zugnr", "Richtung", "Ziel", "Erkennung", "Ausfallmeldung vor Abfahrt",
-                      "Meldung der AVG / Grund bei DB-Zügen", "Schultag"],
+                      "Meldung der AVG / Grund laut KVV", "Schultag"],
                      [[ts_str(r["soll"])[:6], ts_str(r["soll"])[7:], r["linie"], r["train_num"] or "", r["richtung"], r["direction"],
                        r["state"], ("–" if r["cancel_lead_min"] is None else f"{fmt(r['cancel_lead_min'],0)} Min"),
                        avg_label(r["avg"]), "ja" if r["school"] else "nein"] for r in bad]) if bad else "<p>Keine.</p>")
@@ -516,6 +518,7 @@ def write_outputs(data, d0, d1, outdir):
                  "<li><b>95-%-KI</b>: Wilson-Konfidenzintervall der Quote. Es unterstellt unabhängige Fahrten. Störungen treffen aber oft mehrere Fahrten eines Tages gemeinsam; die tatsächliche Unsicherheit ist dann größer als das Intervall. Ab 5 Messtagen steht deshalb bei den Kennzahlen oben ein zweites, vorsichtigeres Intervall („nach Tagen“): Es rechnet mit der Streuung zwischen den Tagen (Design-Effekt, t-Verteilung) und ist nie schmaler als das erste. Bei wenigen Fahrten sind die Intervalle entsprechend breit.</li>"
                  "<li><b>Verkehrsmeldungen der AVG</b> (avg.info) werden alle 15 Minuten archiviert und den Fahrten über Zugnummer und Gültigkeitszeitraum (±3 Std.) zugeordnet, sonst über die Linie (nur Meldungen bis 30 Std. Gültigkeit). Die Meldung ändert nie die Einstufung einer Fahrt. Die <b>Ursache</b> ist die Angabe der AVG, per Stichwort in Gruppen eingeteilt; der Originaltext liegt vor. Eine Meldung zu einer Zugnummer kann einen Teilausfall auf einem anderen Abschnitt betreffen. Der Vorlauf zählt ab dem ersten Abruf, der die Meldung enthielt (bis zu 15 Min später als veröffentlicht); „≥“ heißt, die Meldung bestand schon vor Beginn der Archivierung.</li>"
                  "<li><b>Züge der DB</b> (RB/RE 45) sind davon getrennt: Die AVG betreibt sie nicht, eine fehlende AVG-Meldung sagt dort nichts aus. Als Grund steht der letzte Hinweis, den die KVV-Fahrplanauskunft zum ausgefallenen Zug nennt, unverändert im Wortlaut. Verschwundene und nie gelistete Fahrten haben keinen solchen Hinweis.</li>"
+                 "<li><b>Hinweis des KVV bei der S4:</b> Nennt die Fahrplanauskunft zu einem ausgefallenen Zug selbst einen Grund, steht er im Wortlaut als „KVV: …“ neben der Meldung der AVG. Bei verschwundenen Zügen ist es der letzte Hinweis vor dem Verschwinden: Er beschreibt die Störung davor und belegt nicht die Ursache des Ausfalls. Beide Angaben können sich widersprechen, vor allem wenn die AVG-Meldung nur über die Linie zugeordnet ist.</li>"
                  "<li>Pünktlich bis 2:59 Min; ≥3 Min und ≥6 Min sind die gebräuchlichen Schwellen. Die Prognose liegt minutengenau vor.</li>"
                  "<li>Rohdaten jedes Abrufs (komprimiert) liegen für Nachprüfungen vor. Jede Fahrt steht einzeln in der beigefügten CSV-Datei.</li></ul>")
     if data["statuses"]:
