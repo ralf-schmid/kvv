@@ -76,6 +76,15 @@ class Pruefung(unittest.TestCase):
         self.a.submit(form(self.a, self.clock, kind="lob", text="Gewinn! Klick hier sofort jetzt."), "1.2.3.4")
         self.assertEqual(self.sent[0]["Subject"], "[KVV-Rückmeldung] Lob")
 
+    def test_kontaktformular_eigener_betreff_und_zaehler(self):
+        self.a.submit(form(self.a, self.clock, kind="kontakt", mail="a@example.org"), "1.2.3.4")
+        m = self.sent[0]
+        self.assertEqual((m["To"], m["Subject"]), (fb.MAIL_TO, "[Website] Kontaktformular"))
+        self.assertIn("www.ralf-schmid.de/contact", m.get_content())
+        self.assertNotRegex(m.as_string() + m.get_content(), "(?i)kvv|Jöhlingen")
+        day, = self.a.stats().values()
+        self.assertEqual((day.get("sent"), day["sent_kontakt"]), (None, 1))
+
     def test_header_injection_in_mail_abgelehnt(self):
         self.rejected(form(self.a, self.clock, mail="a@b.de\r\nBcc: opfer@x.de"), "mail")
         self.rejected(form(self.a, self.clock, mail="a@b.de, opfer@x.de"), "mail")

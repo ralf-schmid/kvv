@@ -5,6 +5,10 @@ Darum läuft `feedback.py` als eigener kleiner Container in dtadmin, im bestehen
 (das Produkt erlaubt 10 Stacks, sie sind belegt). Das Dashboard zeigt das Formular nur, wenn
 `publish.py` mit `FEEDBACK_URL` läuft; lokal (`web.py`) bleibt es ausgeblendet.
 
+Das Kontaktformular der Website (`/contact/`, Repo `ralf-schmid.de`) nutzt denselben Dienst mit `kind: "kontakt"`.
+Es hat einen eigenen Betreff und zählt nur als `sent_kontakt`, nicht als KVV-Rückmeldung (`sent`). Die Grenzen
+je Absender und Tag gelten für beide Formulare zusammen.
+
 ## Schutz gegen Missbrauch
 
 | Maßnahme | Wirkung |
