@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rueckmeldungen von der oeffentlichen Seite per Mail an den Betreiber (Container in dtadmin).
+"""Rueckmeldungen (/kvv) und Kontaktformular (/contact/) per Mail an den Betreiber (Container in dtadmin).
 
 Ablauf im Browser:
   1. GET  /api/challenge  -> signiertes Token mit Zeitstempel und Rechenaufgabe (Proof-of-Work)
@@ -61,7 +61,8 @@ STATS_FILE = ENV("STATS_FILE", "")          # optional: Tageszaehler dauerhaft (
 STATS_TOKEN = ENV("STATS_TOKEN", "")        # Bearer-Token fuer /api/stats (NAS holt die Zaehler); leer = aus
 STATS_DAYS = 400
 
-KINDS = {"idee": "Idee / Wunsch", "lob": "Lob", "hinweis": "Hinweis / Fehler", "sonstiges": "Sonstiges"}
+KINDS = {"idee": "Idee / Wunsch", "lob": "Lob", "hinweis": "Hinweis / Fehler", "sonstiges": "Sonstiges",
+         "kontakt": "Kontaktformular"}   # kontakt = /contact/ der Website, alle anderen = /kvv
 TEXT_MIN, TEXT_MAX = 10, 3000
 NAME_MAX, MAIL_MAX = 80, 120
 MAX_LINKS = 3
@@ -232,9 +233,10 @@ class Feedback:
     def message(self, kind, text, name, mail):
         """Genau ein Empfaenger: MAIL_TO. Absenderadresse nur als Reply-To."""
         msg = EmailMessage()
-        msg["From"] = Address("Bahn Jöhlingen – Rückmeldung", addr_spec=MAIL_FROM or MAIL_TO)
+        contact = kind == "kontakt"
+        msg["From"] = Address("Website – Kontakt" if contact else "Bahn Jöhlingen – Rückmeldung", addr_spec=MAIL_FROM or MAIL_TO)
         msg["To"] = MAIL_TO
-        msg["Subject"] = f"[KVV-Rückmeldung] {KINDS[kind]}"
+        msg["Subject"] = "[Website] Kontaktformular" if contact else f"[KVV-Rückmeldung] {KINDS[kind]}"
         if mail:
             msg["Reply-To"] = Address(name[:NAME_MAX] if name else "", addr_spec=mail)
         stamp = dt.datetime.fromtimestamp(self.now(), TZ).strftime("%d.%m.%Y %H:%M")
@@ -244,7 +246,7 @@ class Feedback:
             f"Mail:  {mail or '(keine Angabe, Antwort nicht möglich)'}\n"
             f"Zeit:  {stamp}\n"
             f"{'-' * 40}\n{text}\n{'-' * 40}\n"
-            "Gesendet über das Formular auf www.ralf-schmid.de/kvv. Der Absender hat keine Kopie erhalten.\n")
+            f"Gesendet über das Formular auf www.ralf-schmid.de/{'contact' if contact else 'kvv'}. Der Absender hat keine Kopie erhalten.\n")
         return msg
 
     def submit(self, form, ip=""):
@@ -269,7 +271,8 @@ class Feedback:
                 self.day_count -= 1
             self.count("send_error")
             raise Rejected("versand", 502)
-        self.count("sent")
+        if kind != "kontakt":     # "sent" ist in Grafana die Zahl der KVV-Rueckmeldungen
+            self.count("sent")
         self.count("sent_" + kind)
         return "ok"
 
