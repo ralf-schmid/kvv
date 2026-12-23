@@ -26,7 +26,8 @@
   --sign:#0a4a8a;--sign-ink:#ffffff;--sign-2:#c9dcf0;
   --s1:#1a5fa6;--on-s1:#ffffff;            /* Einzelreihe: Problemquote */
   --o1:#eb9a3c;--o2:#cf5a1c;--o3:#8a1a1a;  /* ordinal: verspätet unter 6 Min, ≥6 Min, Ausfall */
-  --calm:#a9b7c5;--na:#8b98a6;
+  --calm:#2f8a5b;--na:#8b98a6;             /* pünktlich; unklar */
+  --t1:#8f5200;--t2:#b0440f;               /* o1 und o2 als Text: dunkler, damit der Kontrast reicht */
   --ok:#1f7a45;--okwash:rgba(31,122,69,.14);--err:#b3261e;
 }
 @media (prefers-color-scheme: dark){
@@ -35,7 +36,7 @@
     --page:#0f1620;--panel:#18222f;--surface-1:#1c2836;--ink:#e8edf3;--ink-2:#9fb0c2;--grid:#263342;--axis:#5f6f80;
     --border:#3a4a5c;--wash:rgba(125,180,234,.14);
     --sign:#0b3766;--sign-ink:#ffffff;--sign-2:#b9d1ea;
-    --s1:#7db4ea;--on-s1:#0a1a2c;--o1:#8f4a12;--o2:#e07a2c;--o3:#ffc09a;--calm:#4a5d72;--na:#5f6f80;
+    --s1:#7db4ea;--on-s1:#0a1a2c;--o1:#8f4a12;--o2:#e07a2c;--o3:#ffc09a;--calm:#3f9d6c;--t1:#e0a060;--t2:#f08a40;--na:#5f6f80;
     --ok:#5fcf8f;--okwash:rgba(95,207,143,.16);--err:#ff8f82;
   }
 }
@@ -44,7 +45,7 @@
   --page:#0f1620;--panel:#18222f;--surface-1:#1c2836;--ink:#e8edf3;--ink-2:#9fb0c2;--grid:#263342;--axis:#5f6f80;
   --border:#3a4a5c;--wash:rgba(125,180,234,.14);
   --sign:#0b3766;--sign-ink:#ffffff;--sign-2:#b9d1ea;
-  --s1:#7db4ea;--on-s1:#0a1a2c;--o1:#8f4a12;--o2:#e07a2c;--o3:#ffc09a;--calm:#4a5d72;--na:#5f6f80;
+  --s1:#7db4ea;--on-s1:#0a1a2c;--o1:#8f4a12;--o2:#e07a2c;--o3:#ffc09a;--calm:#3f9d6c;--t1:#e0a060;--t2:#f08a40;--na:#5f6f80;
   --ok:#5fcf8f;--okwash:rgba(95,207,143,.16);--err:#ff8f82;
 }
 *{box-sizing:border-box}
@@ -107,6 +108,10 @@ main{display:none}
 main>section:first-child{margin:36px 0 48px}
 .limit{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:32px}
 .limit .small{flex-basis:100%}
+.keep{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:-16px 0 32px;font-size:14px}
+.keep label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.keep input{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--s1)}
+@media (pointer:coarse){.keep label{min-height:44px}}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-1)}
 .seg button{border:0;border-radius:0;background:none;padding:9px 14px;font-weight:500}
 .seg button+button{border-left:1px solid var(--border)}
@@ -115,16 +120,16 @@ main>section:first-child{margin:36px 0 48px}
 .seg button[aria-pressed=true]:focus-visible{outline-color:var(--on-s1)}
 /* Klappbereiche: die geschlossene Zeile nennt schon das Ergebnis */
 .fold{margin:0;font-size:inherit;border-top:1px solid var(--border)}
-.fold>summary{list-style:none;width:auto;color:var(--ink);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 20px;gap:4px 28px;align-items:center;padding:18px 0;min-height:64px}
+.fold>summary{list-style:none;width:auto;color:var(--ink);display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1.25fr);gap:4px 14px;align-items:center;padding:18px 0;min-height:64px}
 .fold>summary::-webkit-details-marker{display:none}
 .fold>summary h2{font-size:24px}
-.fold>summary::after{content:"";width:9px;height:9px;border:solid var(--s1);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);justify-self:center;transition:transform .16s var(--ease-out)}
+.fold>summary::after{content:"";width:9px;height:9px;border:solid var(--s1);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);justify-self:center;grid-area:1/1;transition:transform .16s var(--ease-out)}
 .fold[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
 .fold[open]{padding-bottom:48px}
 .fold[open]>summary{padding-bottom:6px}
 .ans{color:var(--ink-2);line-height:1.4;font-variant-numeric:tabular-nums}
 @media (hover:hover){.fold>summary:hover h2{color:var(--s1)}}
-@media (max-width:700px){.fold>summary{grid-template-columns:minmax(0,1fr) 20px}.fold>summary .ans{grid-row:2}.fold>summary::after{grid-area:1/2/3/3}.fold>summary h2{font-size:21px}.seg button{padding:9px 11px}}
+@media (max-width:700px){.fold>summary{grid-template-columns:20px minmax(0,1fr)}.fold>summary .ans{grid-area:2/2}.fold>summary h2{font-size:21px}.seg button{padding:9px 11px}}
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:40px 48px;margin-top:20px}
 .pair>*{min-width:0}
 .pair+.block,.block+.block{margin-top:44px}
@@ -132,7 +137,7 @@ main>section:first-child{margin:36px 0 48px}
 
 /* Antwort: Quote, Anteilsbalken, Kennzahlen */
 .answer{display:grid;gap:28px 56px;align-items:end}
-.big{font:700 clamp(72px,9vw,112px)/.9 var(--din);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font:700 clamp(56px,6vw,76px)/.9 var(--din);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .big small{font-size:.5em;letter-spacing:0}
 .say{font-size:19px;line-height:1.4;margin-top:14px;max-width:34ch;text-wrap:pretty}
 .ci{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
@@ -185,7 +190,7 @@ td.num,th.num{text-align:right;padding-right:18px}
 td.num:last-child,th.num:last-child{padding-right:0}
 .sort{border:0;background:none;padding:0;min-height:0;font-size:inherit;font-weight:inherit;color:inherit;white-space:nowrap}
 .scroll{max-height:560px;overflow:auto;overscroll-behavior-x:contain}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+td.ok{color:var(--ok)}td.d3,td.d6,td.out{font-weight:600}td.d3{color:var(--t1)}td.d6{color:var(--t2)}td.out{color:var(--o3)}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 12px}
 ul.meth{font-size:14px;line-height:1.6;padding-left:18px;margin:10px 0;max-width:80ch}
 ul.meth li{margin-bottom:8px}
@@ -276,7 +281,7 @@ ul.meth li{margin-bottom:8px}
 @keyframes fbdraw{from{stroke-dashoffset:30}}
 @media (max-width:560px){.wrap{padding:0 16px}h2{font-size:26px}}
 @media (prefers-reduced-motion:reduce){.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}.fb .done .ok svg{animation:none}.dlg,button,.fold>summary::after{transition:none}button:active,a.cta:active{transform:none}.fb .spin{animation-duration:2s}}
-@media print{.filters,.toolbar,.limit .seg,#limitTitle,.fold details,.fb,.theme,.cta,.sign nav{display:none}.sign,.viz-root{background:#fff;color:#000}.sub{color:#444}.fold>summary::after{display:none}.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}}
+@media print{.filters,.keep,.toolbar,.limit .seg,#limitTitle,.fold details,.fb,.theme,.cta,.sign nav{display:none}.sign,.viz-root{background:#fff;color:#000}.sub{color:#444}.fold>summary::after{display:none}.chart .grow,#chPlan svg,#kpis .bar{transform:none!important;clip-path:none!important;transition:none!important}}
 </style>
 <!--DATA-->
 </head>
@@ -313,6 +318,11 @@ ul.meth li{margin-bottom:8px}
       <span id="limitTitle">Als verspätet zählt eine Fahrt</span>
       <span class="seg"><button type="button" data-limit="3">ab 3 Min</button><button type="button" data-limit="4">ab 4 Min</button><button type="button" data-limit="6">ab 6 Min</button></span>
       <span class="small" id="limitNote"></span>
+    </div>
+    <div class="keep">
+      <label><input type="checkbox" id="keep" aria-describedby="keepNote"> Auswahl auf diesem Gerät merken</label>
+      <span class="small" id="keepNote">Nur in deinem Browser, ohne Cookie. Haken weg löscht sie.</span>
+      <button type="button" id="keepReset" hidden>Auswahl zurücksetzen</button>
     </div>
     <div class="answer" id="kpis" aria-live="polite"></div>
   </section>
@@ -629,6 +639,7 @@ function avgLabel(a) {  // Spiegel von avg_label in report.py
   return `${a.cause} · ${a.level === "Zug" ? "Zugnummer" : "nur Linie"} · ${when}${kvv}`;
 }
 const fmt = (v, nd = 1, suf = "") => v == null ? "–" : v.toFixed(nd).replace(".", ",") + suf;
+const rest = ci => ci && [100 - ci[1], 100 - ci[0]];  // Intervall des Gegenanteils
 const fmtCi = ci => ci ? `${fmt(ci[0])}–${fmt(ci[1])} %` : "–";
 const fmtCis = (ci, ct) => `95-%-KI ${fmtCi(ci)}` + (ct ? `<br>nach Tagen ${fmtCi(ct)}` : "");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -741,9 +752,9 @@ function renderKpis(rows) {
     ["Soll-Fahrten (Schiene)", a.n.toLocaleString("de-DE"), `${a.base.toLocaleString("de-DE")} gewertet, ${a.unclear} unklar`],
     ["Messabdeckung", fmt(cov, 1, " %"), "Durchschnitt der Tage"],
   ];
-  $("kpis").innerHTML = `<div class="lead"><p class="big">${fmt(a.prob_pct)}<small> %</small></p>` +
-    `<p class="say">der gewerteten Fahrten fielen aus oder fuhren laut letzter Prognose mindestens ${S} Minuten zu spät.</p>` +
-    `<p class="ci">${a.prob.toLocaleString("de-DE")} von ${a.base.toLocaleString("de-DE")} Fahrten, ${fmtCis(a.prob_ci, a.prob_ct)}</p></div>` +
+  $("kpis").innerHTML = `<div class="lead"><p class="big">${fmt(100 - Number(a.prob_pct.toFixed(1)))}<small> %</small></p>` +
+    `<p class="say">der gewerteten Fahrten waren laut letzter Prognose pünktlich, also weniger als ${S} Minuten zu spät. Die übrigen ${fmt(a.prob_pct, 1, " %")} fielen aus oder fuhren später.</p>` +
+    `<p class="ci">${(a.base - a.prob).toLocaleString("de-DE")} von ${a.base.toLocaleString("de-DE")} Fahrten, ${fmtCis(rest(a.prob_ci), rest(a.prob_ct))}</p></div>` +
     `<div><div class="bar" aria-hidden="true">${parts.filter(([k]) => c[k]).map(([k, , v]) => `<i style="flex:${c[k]} 0 0;background:var(${v})"></i>`).join("")}</div>` +
     `<dl class="parts">${parts.map(([k, l, v]) => `<div><dt><i style="background:var(${v})"></i>${l}</dt><dd>${fmt(100 * c[k] / a.base, 1, " %")}<span>${pl(c[k], "Fahrt", "Fahrten")}</span></dd></div>`).join("")}</dl></div>` +
     `<dl class="facts">${facts.map(([l, v, s]) => `<div><dt>${l}</dt><dd>${v}<span>${s}</span></dd></div>`).join("")}</dl>`;
@@ -1023,11 +1034,10 @@ function renderDq() {
 /* ---------- Fahrtenliste ---------- */
 let sortKey = "soll", sortDir = 1;
 const COLS = [
-  ["Datum", r => r.day], ["Soll", r => r.t], ["Linie", r => r.line], ["Richtung", r => DIR[r.dirc] || "?"],
-  ["Ziel", r => r.ziel], ["Zug", r => r.zug], ["Ergebnis", r => r.state], ["Verspätung", r => r.delay], ["Vorlauf", r => r.lead],
-  ["Meldung / Grund", r => avgLabel(r.avg)],
-];
-const DOT = {ok: "transparent", d3: "var(--o1)", d6: "var(--o2)", out: "var(--o3)", na: "var(--na)"};
+  ["Datum", r => r.day], ["Soll", r => r.t], ["Letzte Prognose", r => r.delay], ["Linie", r => r.line], ["Richtung", r => DIR[r.dirc] || "?"],
+  ["Ziel", r => r.ziel], ["Ergebnis", r => r.state], ["Vorlauf", r => r.lead],
+  ["Meldung / Grund", r => avgLabel(r.avg)], ["Zug", r => r.zug],
+];  // "Letzte Prognose" sortiert nach der Verspaetung, nach der Uhrzeit sortiert schon "Soll"
 function tripRows(rows) {
   const st = $("fState").value, zug = $("fZug").value.trim();
   return rows.filter(r => (!zug || r.zug.includes(zug)) && (!st ||
@@ -1043,10 +1053,11 @@ function renderTrips(rows) {
   $("tripCount").textContent = pl(rs.length, "Fahrt", "Fahrten") + (rs.length > 500 ? " (500 angezeigt, alle in der CSV)" : "");
   const off = DATA.meta.offsets;
   const head = COLS.map(c => c[0]).concat(off.map(o => "T-" + o), ["Hinweis"]);
-  $("tbTrips").innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${[7, 8].includes(i) || i >= COLS.length && i < head.length - 1 ? "num" : ""}" ${h === sortKey ? `aria-sort="${sortDir > 0 ? "ascending" : "descending"}"` : ""}>${i < COLS.length ? `<button type="button" class="sort" data-k="${esc(h)}">${esc(h)}${h === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(h)}</th>`).join("")}</tr></thead><tbody>` +
-    shown.map(r => `<tr><td>${WD[r.wd]} ${dayLabel(r.day)}</td><td>${r.t}</td><td>${esc(r.line)}</td><td>${esc(DIR[r.dirc] || "?")}</td><td>${esc(r.ziel)}</td><td>${esc(r.zug)}</td>` +
-      `<td><span class="dot" style="background:${DOT[bucket(r)]}"></span>${esc(r.state)}</td><td class="num">${r.delay == null ? "–" : r.delay + " Min"}</td>` +
-      `<td class="num">${r.lead == null ? "–" : fmt(r.lead, 0, " Min")}</td><td${r.avg && r.avg.subject ? ` title="${esc(r.avg.subject)}"` : ""}>${esc(avgLabel(r.avg))}</td>${r.esc.map(v => `<td class="num">${v == null ? "–" : v}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("") +
+  $("tbTrips").innerHTML = `<table><thead><tr>${head.map((h, i) => `<th class="${i === 7 || i >= COLS.length && i < head.length - 1 ? "num" : ""}" ${h === sortKey ? `aria-sort="${sortDir > 0 ? "ascending" : "descending"}"` : ""}>${i < COLS.length ? `<button type="button" class="sort" data-k="${esc(h)}">${esc(h)}${h === sortKey ? (sortDir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(h)}</th>`).join("")}</tr></thead><tbody>` +
+    shown.map(r => `<tr><td>${WD[r.wd]} ${dayLabel(r.day)}</td><td>${r.t}</td><td class="${r.delay == null ? "" : bucket(r)}">${r.delay == null ? "–" : addMin(r.t, r.delay) + (r.delay ? ` (+${r.delay})` : "")}</td>` +
+      `<td>${esc(r.line)}</td><td>${esc((DIR[r.dirc] || "?").replace("Richtung ", ""))}</td><td>${esc(r.ziel)}</td>` +
+      `<td class="${OUT.has(r.state) ? "out" : ""}">${esc(r.state)}</td>` +
+      `<td class="num">${r.lead == null ? "–" : fmt(r.lead, 0, " Min")}</td><td${r.avg && r.avg.subject ? ` title="${esc(r.avg.subject)}"` : ""}>${esc(avgLabel(r.avg))}</td><td>${esc(r.zug)}</td>${r.esc.map(v => `<td class="num">${v == null ? "–" : v}</td>`).join("")}<td>${esc(r.note)}</td></tr>`).join("") +
     "</tbody></table>";
   $("tbTrips").querySelectorAll(".sort").forEach(b => b.onclick = () => {
     const k = b.dataset.k; sortDir = k === sortKey ? -sortDir : 1; sortKey = k; renderTrips(filtered());
@@ -1196,7 +1207,7 @@ function renderAnswers(rows) {  // Ergebnis in der geschlossenen Zeile; Extremwe
   set("ausfaelle", `${pl(a.canc, "Ausfall", "Ausfälle")}, davon ${a.reported} gemeldet`);
   set("fahrten", `${pl(a.prob, "Fahrt", "Fahrten")} mit Problem, mit Suche und CSV`);
 }
-document.querySelectorAll(".fold").forEach(f => f.addEventListener("toggle", () => { if (f.open && DATA) renderAll(); }));  // Diagramme messen ihre Breite erst offen
+document.querySelectorAll(".fold").forEach(f => f.addEventListener("toggle", () => { if (f.open && DATA) renderAll(); else remember(); }));  // Diagramme messen ihre Breite erst offen
 function openTarget() {  // Links wie #claims oder #feedback oeffnen ihren Bereich
   const sec = location.hash && document.getElementById(location.hash.slice(1)), f = sec && sec.querySelector(".fold");
   if (f) { f.open = true; sec.scrollIntoView(); }
@@ -1206,6 +1217,44 @@ document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener("click
 let shut = [];
 addEventListener("beforeprint", () => { shut = [...document.querySelectorAll(".fold:not([open])")]; shut.forEach(f => f.open = true); if (DATA) renderAll(); });
 addEventListener("afterprint", () => { shut.forEach(f => f.open = false); shut = []; });
+
+/* ---------- Auswahl merken: nur nach gesetztem Haken, bleibt im Browser (localStorage) ---------- */
+const KEEP = "kvv-auswahl", PICK = ["fRange", "fDir", "fLine", "fDays", "fWin"];
+const limit0 = S;  // Voreinstellungen: Schwelle und Zeitraum (siehe init)
+let range0;
+function remember() {
+  const on = $("keep").checked, range = $("fRange").value;
+  const active = PICK.slice(1).filter(i => $(i).value).map(i => $(i).selectedOptions[0].textContent);
+  if (range !== range0 && range !== "custom") active.unshift($("fRange").selectedOptions[0].textContent);
+  if (S !== limit0) active.push(`verspätet ab ${S} Min`);
+  $("keepReset").hidden = !on || !active.length;
+  $("keepNote").textContent = on && active.length ? "Gemerkt: " + active.join(", ") + "." : "Nur in deinem Browser, ohne Cookie. Haken weg löscht sie.";
+  if (!on) return;
+  const pick = Object.fromEntries(PICK.map(i => [i, $(i).value]));
+  if (range === "custom") delete pick.fRange;  // feste Tage waeren beim naechsten Besuch veraltet
+  try { localStorage.setItem(KEEP, JSON.stringify({pick, limit: S, open: [...document.querySelectorAll(".fold[open]")].map(f => f.parentNode.id)})); }
+  catch (e) { $("keep").checked = false; $("keepNote").textContent = "Dein Browser erlaubt das Speichern nicht."; $("keepReset").hidden = true; }
+}
+function recall() {  // vor dem ersten Laden
+  try {
+    const k = JSON.parse(localStorage.getItem(KEEP));
+    if (!k) return;
+    for (const i of PICK) {
+      const v = k.pick[i], s = $(i);
+      if (!v) continue;
+      if (i === "fLine" || i === "fWin") s.add(new Option(v, v));  // echte Liste kommt mit den Daten; fillSelect verwirft, was es nicht mehr gibt
+      if ([...s.options].some(o => o.value === v)) s.value = v;
+    }
+    if (LIMIT[k.limit]) setLimit(k.limit);
+    document.querySelectorAll(".fold").forEach(f => f.open = k.open.includes(f.parentNode.id));
+    $("keep").checked = true;
+  } catch (e) {}
+}
+$("keep").onchange = () => { if (!$("keep").checked) try { localStorage.removeItem(KEEP); } catch (e) {} remember(); };
+$("keepReset").onclick = () => {
+  for (const i of PICK) $(i).value = i === "fRange" ? range0 : "";
+  setLimit(limit0); $("keep").focus(); $("fRange").onchange();
+};
 
 /* ---------- Ablauf ---------- */
 function renderAll() {
@@ -1231,6 +1280,7 @@ function renderAll() {
   renderHeat(rows); renderHist(rows); renderLead(rows); renderDq(); renderAvg(rows); renderTrips(rows); renderNotices(); renderAnswers(rows);
   if (first) document.querySelectorAll(".chart").forEach(c => watch.observe(c));
   if (first) openTarget();
+  remember();
 }
 function rangeDates() {
   const v = $("fRange").value;
@@ -1293,6 +1343,8 @@ async function init() {
     EMBED = await r.json();
   }
   if (EMBED) { const n = (new Date(EMBED.meta.bis) - new Date(EMBED.meta.von)) / 864e5; if (n <= 28) $("fRange").value = n <= 7 ? "7" : "28"; }
+  range0 = $("fRange").value;
+  recall();
   await load();
 }
 init().catch(() => { $("sub").textContent = LOAD_ERR; });

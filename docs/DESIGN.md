@@ -90,3 +90,8 @@ Anti-Ziele: Messlücken als Ausfälle auszugeben; Behauptungen, die der Betreibe
 4. Vorher/Nachher-Vergleich um Fahrplanwechsel oder Baustellen (Zeitraum A vs. B mit Test auf Unterschied der Quoten).
 5. PDF-Export des Berichts, Mail-Verteiler (nach manueller Prüfung der ersten Berichte).
 6. Zweiter Collector (VPS) gegen Lücken; optional Wechsel der Quelle auf MobiData-BW-EFA-JSON.
+
+## Rückmeldung 23.12.2026: Kernzahl, Fahrtenliste, Auswahl merken
+- **Kernzahl:** oben steht der pünktliche Anteil (100 minus Problemquote, Intervall entsprechend gespiegelt), weil die Seite fragt „Wie pünktlich fährt die Bahn?“. Die Problemquote steht im Satz darunter; Diagramme, Bericht und Grafana zeigen weiter sie. Die Zahl bleibt neutral gefärbt: Grün sähe nach „gut“ aus.
+- **Fahrtenliste:** Die Spalte heißt „Letzte Prognose“, nicht „Ist“, denn die Abfahrt wird nicht gemessen. Ohne Prognose (Ausfall, unklar, ohne Echtzeit) steht ein Strich. Der CSV-Export ist unverändert und per Test festgeschrieben.
+- **Auswahl merken:** § 25 TDDDG gilt auch für `localStorage` und ohne Personenbezug. Gespeichert wird deshalb erst nach gesetztem Haken, also auf ausdrücklichen Wunsch (OH Digitale Dienste der DSK, Version 1.2, Rn. 76 und 80). Offen: zulässige Dauer; die OH hält oft nur eine Sitzung für erforderlich. Eigener Zeitraum, Zugnummer und Sortierung werden nicht gemerkt.
