@@ -383,9 +383,13 @@ def _covered(polls, t):
 
 
 def match(trip, idx):
-    """Meldung zu einer Fahrt. trip: dict mit soll, train_num, linie. Ergebnis: dict mit level Zug|Linie|keine|keine Daten|DB."""
+    """Meldung zu einer Fahrt. trip: dict mit soll, train_num, linie. Ergebnis: dict mit level Zug|Linie|keine|keine Daten|DB.
+
+    grund = Hinweis der KVV-Auskunft im Wortlaut; bei verschwundenen S4-Zuegen der letzte vor dem Verschwinden."""
     if str(trip.get("linie") or "").startswith(DB_LINES):
         return dict(level="DB", grund=trip.get("grund"))
+    grund = trip.get("grund") or trip.get("last_hint")
+    kvv = dict(grund=grund) if grund else {}
     soll = trip["soll"]
     hits = [n for n in idx["trains"].get(str(trip.get("train_num") or ""), [])
             if n["vf"] is not None and n["vf"] - TRAIN_MARGIN_SEC <= soll <= n["vt"] + TRAIN_MARGIN_SEC]
@@ -396,13 +400,13 @@ def match(trip, idx):
         hits = [n for n in idx["notices"] if trip.get("linie") in n["lines"] and n["vf"] is not None and not n["listed"]
                 and n["vt"] - n["vf"] <= LINE_MAX_SPAN_SEC and n["vf"] - COVER_SEC <= soll <= n["vt"]]
     if not hits:
-        return dict(level="keine" if _covered(idx["polls"], soll) else "keine Daten")
+        return dict(level="keine" if _covered(idx["polls"], soll) else "keine Daten", **kvv)
     h = min(hits, key=lambda n: (n["first"], n["id"]))
     # Schon beim ersten Abruf ueberhaupt vorhanden: die Meldung kann aelter sein, Vorlauf ist eine Untergrenze
     lead_ge = idx.get("start") is not None and h["first"] <= idx["start"]
     return dict(level=level, id=h["id"], cause=h["cause"], subject=h["subject"],
                 lead_min=round((soll - h["first"]) / 60), lead_ge=lead_ge, span_h=round((h["vt"] - h["vf"]) / 3600, 1),
-                n=len({x["id"] for x in hits}))
+                n=len({x["id"] for x in hits}), **kvv)
 
 
 def annotate(con, res, t0, t1):

@@ -48,6 +48,8 @@ Findet der Bericht eine Soll-Fahrt nicht unter ihrer Zugnummer in der Echtzeit, 
 | `keine Daten` | Seite nicht abgerufen (z. B. vor Beginn der Archivierung): Meldungslage unbekannt |
 | `DB` | RB/RE 45, Betreiber DB: kein Abgleich mit AVG-Meldungen. Grund im Wortlaut aus der KVV-Fahrplanauskunft (`servingLine.hints`), z. B. „Kurzfristiger Personalausfall“ |
 
+Nennt die KVV-Auskunft auch zu einem S4-Ausfall einen Grund, steht er im Wortlaut als „KVV: …“ dahinter (`avg.grund`, CSV-Spalte `KVV_Grund`). Bei verschwundenen Zügen ist es der letzte Hinweis vor dem Verschwinden, kein Beleg für die Ausfallursache.
+
 Die Meldung ändert nie die Einstufung der Fahrt; sie liefert nur die **Ursache laut AVG** (per Stichwort gruppiert: Personal, Fahrzeug, Streik, extern, Infrastruktur/Bau, ohne Angabe) und den **Vorlauf** ab dem ersten Abruf, der sie enthielt. Damit lässt sich trennen, was die AVG selbst verursacht, und zeigen, welche Ausfälle gar nicht angekündigt waren.
 
 Zusätzlich je Fahrt die Prognose-Entwicklung bei T‑30/‑15/‑10/‑5/‑2 Min. Daraus entstehen die Kennzahlen „Verspätung wuchs kurz vor Abfahrt“ und „Ausfall wurde nur X Min vorher gemeldet“.

@@ -159,14 +159,15 @@ class Polling(unittest.TestCase):
 def scenario():
     return [
         synth.trip(at(D1, 9, 40), "85516", cancel_from=40),        # Ausfall, Meldung mit Zugnummer
-        synth.trip(at(D1, 11, 0), "85520", cancel_from=20),        # Ausfall, nur Linienmeldung (Stellwerk)
-        synth.trip(at(D1, 15, 0), "85530", vanish_min=8),          # verschwunden, keine Meldung
+        synth.trip(at(D1, 11, 0), "85520", cancel_from=20, hints=("Defektes Stellwerk",)),        # Ausfall, nur Linienmeldung (Stellwerk)
+        synth.trip(at(D1, 15, 0), "85530", vanish_min=8, hints=("WLAN", "Stau")),          # verschwunden, keine Meldung
         synth.trip(at(D1, 16, 0), "85433"),                        # gefahren, steht aber in der Meldung
         synth.trip(at(D3, 7, 0), "85540", cancel_from=30),         # Ausfall D3, Meldung seit D1 (Vorlauf ueber zwei Tagesgrenzen)
         synth.trip(at(D2, 13, 0), "85550", cancel_from=10),        # Ausfall, Meldung erst nach Abfahrt
         synth.trip(at(D2, 20, 0), "85560", cancel_from=15),        # Ausfall, Ticker lief nicht -> unbekannt
         synth.trip(at(D1, 11, 28), "15837", cancel_from=30, line="RB45", hints=("Klimaanlage", "Kurzfristiger Personalausfall")),
         synth.trip(at(D1, 12, 28), "15843", cancel_from=30, line="RE 45", hints=("Klimaanlage", "nähere Informationen in Kürze")),
+        synth.trip(at(D1, 14, 28), "15841", vanish_min=8, line="RB45", hints=("Stau",)),  # DB, verschwunden: Hinweis ist kein Ausfallgrund
         synth.trip(at(D1, 13, 28), "15839", line="RB45"),          # DB, gefahren
     ]
 
@@ -254,7 +255,17 @@ class Matching(unittest.TestCase):
         self.assertEqual(self.by["15843"]["avg"], dict(level="DB", grund=None))
         self.assertEqual(rep.avg_label(self.by["15837"]["avg"]), "DB: Kurzfristiger Personalausfall")
         a = rep.avg_row(self.data["res"])
-        self.assertEqual((a["db"], a["db_gruende"]), (2, {"Kurzfristiger Personalausfall": 1, "kein Grund genannt": 1}))
+        self.assertEqual((a["db"], a["db_gruende"]), (3, {"Kurzfristiger Personalausfall": 1, "kein Grund genannt": 2}))
+
+    def test_kvv_reason_next_to_avg_notice(self):
+        a = self.by["85520"]["avg"]     # gemeldeter Ausfall: Meldung der AVG bleibt, KVV-Grund kommt dazu
+        self.assertEqual((a["level"], a["cause"], a["grund"]), ("Linie", "Infrastruktur/Bau", "Defektes Stellwerk"))
+        self.assertTrue(rep.avg_label(a).endswith(" · KVV: Defektes Stellwerk"))
+        self.assertEqual(self.by["85530"]["avg"], dict(level="keine", grund="Stau"))  # verschwunden: letzter Hinweis
+        self.assertEqual(rep.avg_label(self.by["85530"]["avg"]), "keine Meldung · KVV: Stau")
+        self.assertEqual(rep.avg_label(dict(level="keine Daten", grund="Stau")), "Meldungslage unbekannt · KVV: Stau")
+        self.assertNotIn("grund", self.by["85516"]["avg"])
+        self.assertIsNone(self.by["15841"]["avg"]["grund"])
 
     def test_avg_row(self):
         a = rep.avg_row(self.data["res"])
@@ -281,7 +292,7 @@ class Matching(unittest.TestCase):
         self.assertIn("Betriebsbedingte Fahrtausfälle auf der Linie S4", doc)
         with open(cs, encoding="utf-8-sig") as f:
             head = f.readline().strip().split(";")
-        self.assertEqual(head[-5:], ["AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "DB_Grund"])
+        self.assertEqual(head[-5:], ["AVG_Meldung_ID", "AVG_Bezug", "AVG_Ursache", "AVG_Vorlauf_Min", "KVV_Grund"])
 
     def test_replay_identical_including_lead_from_earlier_day(self):
         # Zeitraum D3: Meldung 103 wurde schon an D1 erfasst, vor dem Rand-Tag D2. Replay muss alle
