@@ -4,7 +4,8 @@ ENV PYTHONUNBUFFERED=1 TZ=Europe/Berlin PORT=8080
 # Debian-Sicherheitsupdates einspielen, damit das Image nicht nur so aktuell
 # ist wie das zuletzt gezogene python:3.12-slim (glibc, OpenSSL, zstd, passwd).
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir tzdata
+# pip danach entfernen: zur Laufzeit unnoetig, und das mitgelieferte pip 25.0.1 hat bekannte CVEs
+RUN pip install --no-cache-dir tzdata && pip uninstall -y pip
 WORKDIR /app
 COPY feedback.py ./
 USER nobody

@@ -13,6 +13,7 @@ import html
 import json
 import os
 import smtplib
+import ssl
 import statistics
 import time
 from collections import Counter, defaultdict
@@ -556,7 +557,7 @@ def send_mail(html_path, csv_path, subject):
         with open(p, "rb") as f:
             msg.add_attachment(f.read(), maintype="text", subtype=mt, filename=os.path.basename(p))
     with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "587"))) as s:
-        s.starttls()
+        s.starttls(context=ssl.create_default_context())  # ohne context prueft Python das Zertifikat nicht
         if os.environ.get("SMTP_USER"):
             s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
         s.send_message(msg)

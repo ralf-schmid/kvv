@@ -15,6 +15,8 @@ modus=$1; shift
 cd /mnt/apps/docker/kvv
 if [ "$modus" = deploy ]; then
   git pull --ff-only </dev/null
+  # --pull: sonst bleiben Basis-Image und apt-Updates auf dem Stand des ersten Builds
+  sudo -n docker compose build --pull "$@" </dev/null
   # --force-recreate: am 19.12.2026 lief nach --build der alte Container weiter
   sudo -n docker compose up -d --build --no-deps --force-recreate "$@" </dev/null
 fi

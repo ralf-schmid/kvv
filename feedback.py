@@ -22,6 +22,7 @@ import collections
 import datetime as dt
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -95,6 +96,15 @@ def pow_ok(salt, nonce, bits):
     if not isinstance(nonce, int) or nonce < 0 or nonce > 2 ** 32:
         return False
     return leading_zero_bits(hashlib.sha256(f"{salt}:{nonce}".encode()).digest()) >= bits
+
+
+def sender_net(ip):
+    """IPv6 auf das /64 kuerzen: so viele Adressen hat ein einzelner Anschluss, sonst griffe die Grenze je Absender nicht."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip or "-"
+    return f"{int(a) >> 64:x}/64" if a.version == 6 and not a.ipv4_mapped else ip
 
 
 class Rejected(Exception):
@@ -182,7 +192,7 @@ class Feedback:
 
     # --- Grenzen ---------------------------------------------------------------
     def _sender_key(self, ip):
-        return hmac.new(self.secret, (ip or "-").encode(), hashlib.sha256).hexdigest()[:16]
+        return hmac.new(self.secret, sender_net(ip).encode(), hashlib.sha256).hexdigest()[:16]
 
     def _check_limits(self, ip):
         now = self.now()
@@ -313,6 +323,7 @@ def client_ip(handler):
 class Handler(BaseHTTPRequestHandler):
     server_version = "kvv-feedback"
     sys_version = ""
+    timeout = 15   # haengende Verbindungen beenden, sonst belegt jede dauerhaft einen Thread
 
     def _origin(self):
         o = (self.headers.get("Origin") or "").rstrip("/")
@@ -377,7 +388,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             form = json.loads(self.rfile.read(n).decode("utf-8"))
             APP.submit(form, client_ip(self))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, TypeError, RecursionError) as e:  # auch falsche Typen und tiefe Verschachtelung im JSON
+            print(f"feedback: abgelehnt (format, {type(e).__name__})", file=sys.stderr, flush=True)
             return self._send(400, {"ok": False, "error": "format"}, origin)
         except Rejected as e:
             print(f"feedback: abgelehnt ({e.code})", file=sys.stderr, flush=True)

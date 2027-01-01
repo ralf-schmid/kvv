@@ -35,6 +35,7 @@ import os
 import re
 import secrets
 import sqlite3
+import ssl
 import sys
 import time
 import urllib.error
@@ -276,7 +277,7 @@ def fetch_logs(ucon, connect=None, now=None):
             return 0
 
         def connect():
-            ftp = ftplib.FTP_TLS(timeout=60)
+            ftp = ftplib.FTP_TLS(timeout=60, context=ssl.create_default_context())  # ohne context prueft Python das Zertifikat nicht
             ftp.connect(LOG_FTP_HOST, LOG_FTP_PORT)
             ftp.login(LOG_FTP_USER, LOG_FTP_PASS)
             ftp.prot_p()
