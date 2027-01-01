@@ -145,6 +145,15 @@ class Pruefung(unittest.TestCase):
         self.a.submit(form(self.a, self.clock), "8.8.8.8")  # anderer Absender geht
         self.assertEqual(len(self.sent), fb.PER_SENDER_HOUR + 1)
 
+    def test_grenze_je_absender_ipv6_gilt_fuers_ganze_64er_netz(self):
+        for i in range(fb.PER_SENDER_HOUR):
+            self.a.submit(form(self.a, self.clock), f"2001:db8:1:2::{i:x}")
+        with self.assertRaises(fb.Rejected) as cm:
+            self.a.submit(form(self.a, self.clock), "2001:db8:1:2:ffff::1")
+        self.assertEqual(cm.exception.code, "zu_viele")
+        self.a.submit(form(self.a, self.clock), "2001:db8:1:3::1")  # anderes Netz geht
+        self.assertNotEqual(fb.sender_net("::ffff:1.2.3.4"), fb.sender_net("::ffff:1.2.3.5"))
+
     def test_tageslimit(self):
         for i in range(fb.DAILY_MAX):
             self.a.submit(form(self.a, self.clock), f"10.0.{i // 200}.{i % 200}")
@@ -233,6 +242,23 @@ class Http(unittest.TestCase):
 
     def test_nur_json(self):
         self.assertEqual(self.req("/api/feedback", b"kind=idee", ctype="application/x-www-form-urlencoded")[0], 415)
+
+    def test_kaputtes_json_bekommt_400(self):
+        for body in (b"[" * 16000, json.dumps({"token": "1.a.8.\u00e9"}).encode(),
+                     json.dumps(form(self.app, self.clock, kind=[])).encode()):
+            self.assertEqual(self.req("/api/feedback", body)[0], 400)
+
+    def test_haengende_verbindung_wird_beendet(self):
+        import socket
+        old, fb.Handler.timeout = fb.Handler.timeout, 0.2
+        try:
+            self.assertTrue(old)
+            with socket.create_connection(self.srv.server_address, timeout=5) as s:
+                s.sendall(b"POST /api/feedback HTTP/1.1\r\nOrigin: https://www.ralf-schmid.de\r\n"
+                          b"Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+                self.assertEqual(s.recv(100), b"")
+        finally:
+            fb.Handler.timeout = old
 
     def test_zu_gross(self):
         self.assertEqual(self.req("/api/feedback", b"{" + b" " * (fb.MAX_BODY + 1) + b"}")[0], 413)

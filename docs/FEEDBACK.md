@@ -18,7 +18,7 @@ je Absender und Tag gelten für beide Formulare zusammen.
 | Signiertes Token, nur einmal gültig, 4 s bis 2 Std. alt | Bots, die sofort absenden oder alte Formulare wiederholen, scheitern. |
 | Proof-of-Work (SHA-256, 16 Bit) | Ca. 1 s Rechenzeit im Browser je Nachricht; Massenversand wird teuer. Kein Drittanbieter-Captcha. |
 | Lockfeld `website` | Bot bekommt „ok“, es geht nichts raus. |
-| Je Absender 5/Std., insgesamt 30/Tag | Begrenzung im Dienst (IP nur gehasht, nur im Speicher); zusätzlich Traefik-Ratenbegrenzung. |
+| Je Absender 5/Std., insgesamt 30/Tag | Begrenzung im Dienst (IP nur gehasht, nur im Speicher; IPv6 je /64); zusätzlich Traefik-Ratenbegrenzung. |
 | Origin-Prüfung, nur JSON, max. 16 KB, max. 3 Links | Fremde Seiten und Formular-Spam-Skripte werden abgewiesen. |
 | Kein Zugriffsprotokoll | Das Log nennt nur „verarbeitet“ oder den Ablehnungsgrund, nie Inhalt oder IP. |
 
