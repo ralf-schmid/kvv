@@ -19,6 +19,7 @@ import ftplib
 import io
 import json
 import os
+import ssl
 import sys
 import time
 
@@ -74,7 +75,7 @@ def upload(files, connect=None):
     """files: [(name, bytes)]. Reihenfolge zaehlt: Daten vor der Seite, die sie laedt."""
     if connect is None:
         def connect():
-            ftp = ftplib.FTP_TLS(timeout=60)
+            ftp = ftplib.FTP_TLS(timeout=60, context=ssl.create_default_context())  # ohne context prueft Python das Zertifikat nicht
             ftp.connect(HOST, PORT)
             ftp.login(USER, PASS)  # FTP_TLS.login handelt AUTH TLS vorher aus
             ftp.prot_p()           # Datenkanal ebenfalls verschluesselt
