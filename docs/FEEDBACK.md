@@ -27,7 +27,8 @@ je Absender und Tag gelten für beide Formulare zusammen.
 1. **Postfach** in dtadmin → Mailing → `ralf-schmid.de`: `kvv-feedback@ralf-schmid.de` anlegen
    (Passwort erzeugen lassen). SMTP-Host aus den Verbindungsinformationen des Postfachs übernehmen.
 2. **Image**: Der Workflow `feedback-image` baut `ghcr.io/ralf-schmid/kvv-feedback:latest` bei jedem Push
-   auf `main`. Paket auf GitHub öffentlich stellen oder in dtadmin ein Pull-Secret hinterlegen.
+   auf `main` und montags neu (Sicherheitsupdates); danach den Container in dtadmin neu ziehen.
+   Paket auf GitHub öffentlich stellen oder in dtadmin ein Pull-Secret hinterlegen.
 3. **Container** im Stack `webseite` ergänzen:
 
 ```json
